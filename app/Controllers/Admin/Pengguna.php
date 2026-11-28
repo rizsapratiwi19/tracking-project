@@ -12,6 +12,7 @@ class Pengguna extends BaseController
         'front_office' => 'Front Office',
         'verifikator'  => 'Verifikator dan Validator',
         'back_office'  => 'Back Office',
+        'tim_teknis'   => 'Tim Teknis',
         'cetak_izin'   => 'Cetak Izin',
         'kepala_dinas' => 'Kepala Dinas',
         'admin'        => 'Admin',

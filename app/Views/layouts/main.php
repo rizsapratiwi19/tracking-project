@@ -55,6 +55,34 @@
 
         .form-baris select { width: 100%; max-width: 380px; padding: 9px; }
 
+        .pp-daftar { margin-top: 10px; padding: 10px 12px; background: #fff; border: 1px solid #e4e7ec; border-radius: 6px; max-width: 380px; }
+        .form-baris label.pp-item { display: block; font-weight: normal; margin: 6px 0; }
+        .pp-ringkasan { color: #667085; font-size: 13px; margin-top: 8px; }
+        .pp-kosong { margin: 0; color: #667085; }
+
+        .form-baris label.sub-label { font-weight: normal; margin-top: 12px; }
+        .form-baris small { display: block; color: #667085; margin-top: 4px; }
+
+        .pilih-kategori a { display: block; padding: 10px 14px; margin-bottom: 8px; background: #fff; border: 1px solid #e4e7ec; border-radius: 6px; color: #1b2a41; text-decoration: none; }
+        .pilih-kategori a:hover { background: #eef1f6; }
+        .badge.merah { background: #fde8e8; color: #b42318; }
+
+        .judul-rekap { text-align: center; margin: 14px 0; }
+        table.rekap { background: #fff; }
+        table.rekap th, table.rekap td { border: 1px solid #333; vertical-align: top; }
+        table.rekap th { background: #fff; text-align: center; font-size: 12px; }
+        table.rekap td.tengah { text-align: center; }
+
+        @page { size: A4 landscape; margin: 10mm; }
+
+        @media print {
+            body { display: block; background: #fff; }
+            .sidebar, .tidak-cetak, .notif { display: none !important; }
+            .isi { padding: 0; }
+            .isi > h2 { display: none; }
+            table.rekap { font-size: 11px; }
+        }
+
         @media (max-width: 768px) {
             body { flex-direction: column; }
             .sidebar { width: 100%; }
@@ -66,17 +94,30 @@
         <div class="brand">Tracking Perizinan</div>
         <nav>
             <a href="<?= site_url('dashboard') ?>">Dashboard</a>
-            <a href="<?= site_url('tugas') ?>">Tugas Saya</a>
+            <?php $peranSaya = session()->get('peran'); ?>
+            <?php if ($peranSaya === 'verifikator'): ?>
+                <a href="<?= site_url('tugas') . '?kegiatan=Verifikasi' ?>">Verifikasi Berkas</a>
+                <a href="<?= site_url('tugas') . '?kegiatan=Validasi' ?>">Validasi Berkas</a>
+            <?php elseif ($peranSaya !== 'admin'): ?>
+                <a href="<?= site_url('tugas') ?>">Tugas Saya</a>
+            <?php endif; ?>
 
-            <?php if (in_array(session()->get('peran'), ['front_office', 'admin'], true)): ?>
+            <?php if (session()->get('peran') === 'front_office'): ?>
+                <div class="grup">Register</div>
+                <a href="<?= site_url('admin/format-register') ?>">Format Register</a>
+            <?php endif; ?>
+
+            <?php if (in_array(session()->get('peran'), ['admin', 'kepala_dinas'], true)): ?>
                 <div class="grup">Perizinan</div>
-                <a href="<?= site_url('permohonan') ?>">Daftar Berkas</a>
+                <a href="<?= site_url('berkas-perizinan') ?>">Berkas Perizinan</a>
             <?php endif; ?>
 
             <?php if (session()->get('peran') === 'admin'): ?>
                 <div class="grup">Master Data</div>
                 <a href="<?= site_url('admin/jenis-izin') ?>">Jenis Izin</a>
                 <a href="<?= site_url('admin/pengguna') ?>">Pengguna</a>
+                <a href="<?= site_url('admin/format-register') ?>">Format Register</a>
+                <a href="<?= site_url('admin/kegiatan') ?>">Kegiatan</a>
             <?php endif; ?>
         </nav>
         <div class="user">

@@ -2,18 +2,26 @@
 
 namespace App\Controllers;
 
+use App\Libraries\Isian;
+use App\Libraries\Alur;
+use App\Models\PerubahanBerkasModel;
+use App\Models\PenggunaModel;
+use App\Models\LangkahModel;
+use App\Models\PenugasanModel;
 use App\Models\PermohonanModel;
-use App\Models\RiwayatTahapanModel;
 use App\Models\TahapanAlurModel;
 use CodeIgniter\Exceptions\PageNotFoundException;
 
 class Berkas extends BaseController
 {
+    // Peran yang boleh mengalihkan bagian milik pegawai lain (selain pemilik bagian itu sendiri)
+    private array $bolehAlihkanSemua = ['kepala_dinas'];
     private function ambil(int $id): array
     {
         $row = (new PermohonanModel())
-            ->select('permohonan.*, jenis_izin.nama AS nama_jenis')
+            ->select('permohonan.*, jenis_izin.nama AS nama_jenis, kategori_register.nama AS nama_kategori')
             ->join('jenis_izin', 'jenis_izin.id = permohonan.jenis_izin_id')
+            ->join('kategori_register', 'kategori_register.id = permohonan.kategori_id', 'left')
             ->where('permohonan.id', $id)
             ->first();
 
@@ -24,119 +32,424 @@ class Berkas extends BaseController
         return $row;
     }
 
+    private function penugasanLangkah(int $langkahId): array
+    {
+        return (new PenugasanModel())
+            ->select('penugasan.*, pengguna.nama AS nama_pengguna')
+            ->join('pengguna', 'pengguna.id = penugasan.pengguna_id')
+            ->where('penugasan.langkah_id', $langkahId)
+            ->orderBy('pengguna.nama')
+            ->findAll();
+    }
+
+    /**
+     * Memeriksa apakah pengguna ini boleh meneruskan atau menyelesaikan berkas.
+     * Mengembalikan [langkahBerjalan, pesanError].
+     */
+    private function cekBisaLanjut(array $p): array
+    {
+        $saya = (int) session()->get('user_id');
+
+        if ($p['status'] !== 'proses') {
+            return [null, 'Berkas ini sudah selesai atau dibatalkan.'];
+        }
+
+        $berjalan = (new LangkahModel())
+            ->where('permohonan_id', $p['id'])
+            ->where('status', 'berjalan')
+            ->first();
+
+        if (! $berjalan) {
+            return [null, 'Berkas ini tidak sedang berjalan.'];
+        }
+
+        // Mencegah klik ganda atau halaman lama yang masih terbuka
+        if ((int) $this->request->getPost('langkah_id') !== (int) $berjalan['id']) {
+            return [null, 'Langkah berkas sudah berubah. Silakan periksa kembali.'];
+        }
+
+        $anggota = false;
+        foreach ($this->penugasanLangkah((int) $berjalan['id']) as $t) {
+            if ((int) $t['pengguna_id'] === $saya) {
+                $anggota = true;
+            }
+            if ($t['status'] !== 'selesai') {
+                return [null, 'Masih ada penerima yang belum menyelesaikan bagiannya.'];
+            }
+        }
+
+        if (! $anggota) {
+            return [null, 'Anda tidak ditugaskan pada langkah ini.'];
+        }
+
+        return [$berjalan, null];
+    }
+
     public function tugas()
     {
         $peran = session()->get('peran');
 
-        $query = (new PermohonanModel())
-            ->select('permohonan.*, jenis_izin.nama AS nama_jenis, tahapan_alur.nama_tahap, tahapan_alur.peran AS peran_tahap')
-            ->join('jenis_izin', 'jenis_izin.id = permohonan.jenis_izin_id')
-            ->join('tahapan_alur', 'tahapan_alur.id = permohonan.tahapan_id')
-            ->where('permohonan.status', 'proses');
+        if ($peran === 'admin') {
+            return redirect()->to('/dashboard');
+        }
 
-        // Admin melihat semua tugas; peran lain hanya yang menjadi bagiannya
-        if ($peran !== 'admin') {
-            $query->where('tahapan_alur.peran', $peran);
+        $saya   = (int) session()->get('user_id');
+        $filter = trim((string) $this->request->getGet('kegiatan'));
+
+        $judulKhusus = [
+            'Verifikasi' => 'Verifikasi Berkas',
+            'Validasi'   => 'Validasi Berkas',
+        ];
+
+        $query = (new PermohonanModel())
+            ->select('permohonan.*, jenis_izin.nama AS nama_jenis, langkah.kegiatan, penugasan.status AS status_saya')
+            ->join('jenis_izin', 'jenis_izin.id = permohonan.jenis_izin_id')
+            ->join('langkah', 'langkah.permohonan_id = permohonan.id')
+            ->join('penugasan', 'penugasan.langkah_id = langkah.id')
+            ->where('langkah.status', 'berjalan')
+            ->where('permohonan.status', 'proses')
+            ->where('penugasan.pengguna_id', $saya);
+
+        if ($filter !== '') {
+            $query->where('langkah.kegiatan', $filter);
         }
 
         $daftar = $query
+            ->orderBy('penugasan.status', 'ASC')
             ->orderBy('permohonan.tanggal_terima', 'ASC')
             ->orderBy('permohonan.id', 'ASC')
             ->findAll();
 
         return view('berkas/tugas', [
-            'judul'  => 'Tugas Saya',
+            'judul'  => $judulKhusus[$filter] ?? 'Tugas Saya',
             'daftar' => $daftar,
-            'semua'  => ($peran === 'admin'),
+            'semua'  => false,
         ]);
     }
 
     public function detail($id)
     {
-        $p = $this->ambil((int) $id);
+        $p     = $this->ambil((int) $id);
+        $saya  = (int) session()->get('user_id');
+        $peran = (string) session()->get('peran');
 
-        $tahapan = (new TahapanAlurModel())
-            ->where('jenis_izin_id', $p['jenis_izin_id'])
+        $langkah  = [];
+        $berjalan = null;
+
+        $daftar = (new LangkahModel())
+            ->where('permohonan_id', $p['id'])
             ->orderBy('urutan')
             ->findAll();
 
-        $baris = (new RiwayatTahapanModel())
-            ->select('riwayat_tahapan.*, pengguna.nama AS nama_pengguna')
-            ->join('pengguna', 'pengguna.id = riwayat_tahapan.pengguna_id', 'left')
-            ->where('riwayat_tahapan.permohonan_id', $p['id'])
-            ->findAll();
+        foreach ($daftar as $l) {
+            $l['penugasan'] = $this->penugasanLangkah((int) $l['id']);
+            $langkah[]      = $l;
 
-        $riwayat = [];
-        foreach ($baris as $r) {
-            $riwayat[$r['tahapan_id']] = $r;
-        }
-
-        $tahapSekarang = null;
-        foreach ($tahapan as $t) {
-            if ((int) $t['id'] === (int) $p['tahapan_id']) {
-                $tahapSekarang = $t;
+            if ($l['status'] === 'berjalan') {
+                $berjalan = $l;
             }
         }
 
-        $idTerakhir = $tahapan ? $tahapan[count($tahapan) - 1]['id'] : null;
+        $bagianSaya   = null;
+        $anggota      = false;
+        $semuaSelesai = false;
+        $menungguLain = [];
 
-        $bisaProses = $p['status'] === 'proses'
-            && $tahapSekarang !== null
-            && $tahapSekarang['peran'] === session()->get('peran');
+        if ($berjalan && $p['status'] === 'proses') {
+            $semuaSelesai = true;
+
+            foreach ($berjalan['penugasan'] as $t) {
+                if ((int) $t['pengguna_id'] === $saya) {
+                    $anggota    = true;
+                    $bagianSaya = $t;
+                }
+
+                if ($t['status'] !== 'selesai') {
+                    $semuaSelesai = false;
+
+                    if ((int) $t['pengguna_id'] !== $saya) {
+                        $menungguLain[] = $t['nama_pengguna'];
+                    }
+                }
+            }
+        }
+
+        // Usulan kegiatan dan peran berikutnya, dari daftar tahapan jenis izin ini
+        $defaultKegiatan = '';
+        $defaultPeran    = '';
+
+        if ($berjalan) {
+            $tahapan = (new TahapanAlurModel())
+                ->where('jenis_izin_id', $p['jenis_izin_id'])
+                ->orderBy('urutan')
+                ->findAll();
+
+            foreach ($tahapan as $i => $t) {
+                if ($t['nama_tahap'] === $berjalan['kegiatan'] && isset($tahapan[$i + 1])) {
+                    $defaultKegiatan = $tahapan[$i + 1]['nama_tahap'];
+                    $defaultPeran    = $tahapan[$i + 1]['peran'];
+                    break;
+                }
+            }
+        }
+
+        // Isian register sesuai format kategori; berkas lama tanpa kategori memakai isian standar
+        if ($p['kategori_id']) {
+            $isian = Isian::tampilkan(Isian::kolomRegister((int) $p['kategori_id'], false), $p);
+        } else {
+            $isian = [
+                ['label' => 'Uraian permohonan', 'teks' => (string) ($p['uraian_permohonan'] ?: '-')],
+                ['label' => 'Nama pemohon', 'teks' => (string) $p['nama_pemohon']],
+                ['label' => 'Kuasa pemohon', 'teks' => (string) ($p['nama_kuasa'] ?: '-')],
+                ['label' => 'Lokasi', 'teks' => (string) ($p['lokasi'] ?: '-')],
+                ['label' => 'No HP', 'teks' => (string) ($p['no_hp'] ?: '-')],
+                ['label' => 'Kelengkapan berkas', 'teks' => $p['kelengkapan'] === 'lengkap' ? 'Lengkap' : 'Tidak lengkap'],
+            ];
+        }
+
+        $perubahan = (new PerubahanBerkasModel())
+            ->select('perubahan_berkas.*, pengguna.nama AS nama_pengguna')
+            ->join('pengguna', 'pengguna.id = perubahan_berkas.pengguna_id', 'left')
+            ->where('perubahan_berkas.permohonan_id', $p['id'])
+            ->orderBy('perubahan_berkas.id', 'DESC')
+            ->findAll();
+
+        $bisaKelola = ($peran === 'front_office' && $p['status'] !== 'dibatalkan');
+
+        $bisaAlihkan = [];
+
+        if ($berjalan && $p['status'] === 'proses') {
+            foreach ($berjalan['penugasan'] as $t) {
+                if ($t['status'] !== 'menunggu') {
+                    continue;
+                }
+
+                if ((int) $t['pengguna_id'] === $saya || in_array($peran, $this->bolehAlihkanSemua, true)) {
+                    $bisaAlihkan[] = $t;
+                }
+            }
+        }
 
         return view('berkas/detail', [
-            'judul'         => 'Detail Berkas',
-            'p'             => $p,
-            'tahapan'       => $tahapan,
-            'riwayat'       => $riwayat,
-            'tahapSekarang' => $tahapSekarang,
-            'terakhir'      => $tahapSekarang !== null && (int) $tahapSekarang['id'] === (int) $idTerakhir,
-            'bisaProses'    => $bisaProses,
+            'judul'           => 'Detail Berkas',
+            'p'               => $p,
+            'isian'           => $isian,
+            'langkah'         => $langkah,
+            'berjalan'        => $berjalan,
+            'bagianSaya'      => $bagianSaya,
+            'anggota'         => $anggota,
+            'semuaSelesai'    => $semuaSelesai,
+            'menungguLain'    => $menungguLain,
+            'kegiatan'        => Alur::kegiatanAktif(),
+            'defaultKegiatan' => $defaultKegiatan,
+            'defaultPeran'    => $defaultPeran,
+            'pegawaiPerPeran' => Alur::pegawaiPerPeran(),
+            'perubahan'       => $perubahan,
+            'bisaKelola'      => $bisaKelola,
+            'bisaBatal'       => $bisaKelola && $p['status'] === 'proses',
+            'bisaAlihkan'     => $bisaAlihkan,
         ]);
     }
 
-    public function teruskan($id)
+    public function cetak($id)
     {
-        $p      = $this->ambil((int) $id);
-        $balik  = redirect()->to('/berkas/' . $p['id']);
-        $model  = new TahapanAlurModel();
+        $p = $this->ambil((int) $id);
 
-        $sekarang = $p['tahapan_id'] ? $model->find($p['tahapan_id']) : null;
+        $langkah = [];
+        $daftar  = (new LangkahModel())
+            ->where('permohonan_id', $p['id'])
+            ->orderBy('urutan')
+            ->findAll();
 
-        if ($p['status'] !== 'proses' || ! $sekarang) {
+        foreach ($daftar as $l) {
+            $l['penugasan'] = $this->penugasanLangkah((int) $l['id']);
+            $langkah[]      = $l;
+        }
+
+        return view('berkas/cetak', [
+            'p'       => $p,
+            'langkah' => $langkah,
+        ]);
+    }
+
+    public function selesaiBagian($id)
+    {
+        $p     = $this->ambil((int) $id);
+        $balik = redirect()->to('/berkas/' . $p['id']);
+        $saya  = (int) session()->get('user_id');
+
+        $berjalan = (new LangkahModel())
+            ->where('permohonan_id', $p['id'])
+            ->where('status', 'berjalan')
+            ->first();
+
+        if ($p['status'] !== 'proses' || ! $berjalan) {
             return $balik->with('error', 'Berkas ini tidak sedang menunggu tindakan.');
         }
 
-        // Mencegah klik ganda atau halaman lama yang masih terbuka
-        if ((int) $this->request->getPost('tahapan_id') !== (int) $sekarang['id']) {
-            return $balik->with('error', 'Tahap berkas sudah berubah. Silakan periksa kembali.');
+        if ((int) $this->request->getPost('langkah_id') !== (int) $berjalan['id']) {
+            return $balik->with('error', 'Langkah berkas sudah berubah. Silakan periksa kembali.');
         }
 
-        if ($sekarang['peran'] !== session()->get('peran')) {
-            return $balik->with('error', 'Tahap ini bukan bagian dari peran Anda.');
-        }
-
-        $berikut = $model
-            ->where('jenis_izin_id', $p['jenis_izin_id'])
-            ->where('urutan >', $sekarang['urutan'])
-            ->orderBy('urutan')
+        $model     = new PenugasanModel();
+        $penugasan = $model
+            ->where('langkah_id', $berjalan['id'])
+            ->where('pengguna_id', $saya)
             ->first();
+
+        if (! $penugasan) {
+            return $balik->with('error', 'Anda tidak ditugaskan pada langkah ini.');
+        }
+
+        if ($penugasan['status'] === 'selesai') {
+            return $balik->with('error', 'Bagian Anda sudah selesai.');
+        }
+
+        $model->update($penugasan['id'], [
+            'status'       => 'selesai',
+            'catatan'      => trim((string) $this->request->getPost('catatan')) ?: null,
+            'selesai_pada' => date('Y-m-d H:i:s'),
+        ]);
+
+        return $balik->with('sukses', 'Bagian Anda ditandai selesai.');
+    }
+
+    public function alihkan($id)
+    {
+        $p     = $this->ambil((int) $id);
+        $balik = redirect()->to('/berkas/' . $p['id']);
+        $saya  = (int) session()->get('user_id');
+        $peran = (string) session()->get('peran');
+
+        $berjalan = (new LangkahModel())
+            ->where('permohonan_id', $p['id'])
+            ->where('status', 'berjalan')
+            ->first();
+
+        if ($p['status'] !== 'proses' || ! $berjalan) {
+            return $balik->with('error', 'Berkas ini tidak sedang berjalan.');
+        }
+
+        if ((int) $this->request->getPost('langkah_id') !== (int) $berjalan['id']) {
+            return $balik->with('error', 'Langkah berkas sudah berubah. Silakan periksa kembali.');
+        }
+
+        $penugasan = (new PenugasanModel())
+            ->where('id', (int) $this->request->getPost('penugasan_id'))
+            ->where('langkah_id', $berjalan['id'])
+            ->first();
+
+        if (! $penugasan) {
+            return $balik->with('error', 'Bagian yang dipilih tidak ditemukan.');
+        }
+
+        if ($penugasan['status'] !== 'menunggu') {
+            return $balik->with('error', 'Bagian itu sudah selesai, jadi tidak bisa dialihkan.');
+        }
+
+        $milikSendiri = ((int) $penugasan['pengguna_id'] === $saya);
+
+        if (! $milikSendiri && ! in_array($peran, $this->bolehAlihkanSemua, true)) {
+            return $balik->with('error', 'Anda tidak berhak mengalihkan bagian ini.');
+        }
+
+        $alasan = trim((string) $this->request->getPost('alasan'));
+
+        if (mb_strlen($alasan) < 5) {
+            return $balik->with('error', 'Tulis alasan pengalihan (minimal 5 karakter).');
+        }
+
+        $penggantiId = (int) $this->request->getPost('pengganti_id');
+
+        if (empty(Alur::validasiPenerima([$penggantiId]))) {
+            return $balik->with('error', 'Pilih pegawai pengganti.');
+        }
+
+        if ($penggantiId === (int) $penugasan['pengguna_id']) {
+            return $balik->with('error', 'Pengganti harus pegawai yang berbeda.');
+        }
+
+        $sudahAda = (new PenugasanModel())
+            ->where('langkah_id', $berjalan['id'])
+            ->where('pengguna_id', $penggantiId)
+            ->countAllResults() > 0;
+
+        if ($sudahAda) {
+            return $balik->with('error', 'Pegawai itu sudah ditugaskan pada langkah ini.');
+        }
+
+        $salah = Alur::cekTujuan($berjalan['kegiatan'], [$penggantiId]);
+
+        if ($salah) {
+            return $balik->with('error', $salah);
+        }
+
+        $dari = (new PenggunaModel())->find((int) $penugasan['pengguna_id']);
+        $ke   = (new PenggunaModel())->find($penggantiId);
 
         $db = \Config\Database::connect();
         $db->transStart();
 
-        (new RiwayatTahapanModel())->insert([
+        (new PenugasanModel())->update($penugasan['id'], ['pengguna_id' => $penggantiId]);
+
+        (new PerubahanBerkasModel())->insert([
             'permohonan_id' => $p['id'],
-            'tahapan_id'    => $sekarang['id'],
-            'pengguna_id'   => session()->get('user_id'),
-            'tanggal'       => date('Y-m-d H:i:s'),
-            'catatan'       => trim((string) $this->request->getPost('catatan')) ?: null,
+            'pengguna_id'   => $saya,
+            'aksi'          => 'alihkan',
+            'keterangan'    => 'Bagian pada langkah "' . $berjalan['kegiatan'] . '" dialihkan dari '
+                . ($dari['nama'] ?? '-') . ' ke ' . ($ke['nama'] ?? '-') . '. Alasan: ' . $alasan,
         ]);
 
-        (new PermohonanModel())->update($p['id'], [
-            'tahapan_id' => $berikut['id'] ?? null,
-            'status'     => $berikut ? 'proses' : 'selesai',
+        $db->transComplete();
+
+        if (! $db->transStatus()) {
+            return $balik->with('error', 'Gagal mengalihkan bagian, silakan coba lagi.');
+        }
+
+        return $balik->with('sukses', 'Bagian dialihkan ke ' . ($ke['nama'] ?? 'pegawai lain') . '.');
+    }
+
+    public function teruskan($id)
+    {
+        $p     = $this->ambil((int) $id);
+        $balik = redirect()->to('/berkas/' . $p['id']);
+
+        [$berjalan, $pesan] = $this->cekBisaLanjut($p);
+
+        if ($pesan) {
+            return $balik->with('error', $pesan);
+        }
+
+        [$kegiatan, $salahKegiatan] = Alur::tentukanKegiatan(
+            (string) $this->request->getPost('kegiatan_berikut'),
+            (string) $this->request->getPost('kegiatan_lain')
+        );
+
+        if ($salahKegiatan) {
+            return $balik->with('error', $salahKegiatan);
+        }
+
+        $penerima = Alur::validasiPenerima((array) $this->request->getPost('penerima'));
+
+        if (empty($penerima)) {
+            return $balik->with('error', 'Pilih minimal satu pegawai penerima.');
+        }
+
+        $salah = Alur::cekTujuan($kegiatan, $penerima);
+
+        if ($salah) {
+            return $balik->with('error', $salah);
+        }
+
+        $db = \Config\Database::connect();
+        $db->transStart();
+
+        (new LangkahModel())->update($berjalan['id'], [
+            'status'       => 'selesai',
+            'selesai_pada' => date('Y-m-d H:i:s'),
         ]);
+
+        Alur::bukaLangkah($p['id'], (int) $berjalan['urutan'] + 1, $kegiatan, $penerima, (int) session()->get('user_id'));
 
         $db->transComplete();
 
@@ -144,10 +457,36 @@ class Berkas extends BaseController
             return $balik->with('error', 'Gagal menyimpan, silakan coba lagi.');
         }
 
-        $pesan = $berikut
-            ? 'Tahap "' . $sekarang['nama_tahap'] . '" selesai. Berkas diteruskan ke tahap "' . $berikut['nama_tahap'] . '".'
-            : 'Tahap terakhir selesai. Berkas ditandai selesai.';
+        return $balik->with('sukses', 'Berkas diteruskan ke langkah "' . $kegiatan . '".');
+    }
 
-        return $balik->with('sukses', $pesan);
+    public function selesaiBerkas($id)
+    {
+        $p     = $this->ambil((int) $id);
+        $balik = redirect()->to('/berkas/' . $p['id']);
+
+        [$berjalan, $pesan] = $this->cekBisaLanjut($p);
+
+        if ($pesan) {
+            return $balik->with('error', $pesan);
+        }
+
+        $db = \Config\Database::connect();
+        $db->transStart();
+
+        (new LangkahModel())->update($berjalan['id'], [
+            'status'       => 'selesai',
+            'selesai_pada' => date('Y-m-d H:i:s'),
+        ]);
+
+        (new PermohonanModel())->update($p['id'], ['status' => 'selesai']);
+
+        $db->transComplete();
+
+        if (! $db->transStatus()) {
+            return $balik->with('error', 'Gagal menyimpan, silakan coba lagi.');
+        }
+
+        return $balik->with('sukses', 'Berkas ditandai selesai.');
     }
 }

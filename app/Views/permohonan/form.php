@@ -4,7 +4,8 @@
     <h2><?= esc($judul) ?></h2>
     <p>
         Jenis izin: <strong><?= esc($jenis['nama']) ?></strong>
-        <?= $proses === 'pencabutan' ? '(Register Pencabutan)' : '' ?>
+        (<?= $proses === 'pencabutan' ? 'Register Pencabutan' : 'Register Masuk' ?>)<br>
+        Kategori: <strong><?= esc($kategori['nama']) ?></strong>
     </p>
 
     <?php if (session()->getFlashdata('errors')): ?>
@@ -15,52 +16,35 @@
         </div>
     <?php endif; ?>
 
+    <?php if (empty($kolom)): ?>
+        <p>Format kategori ini belum punya kolom isian. Tambahkan lewat menu Format Register.</p>
+    <?php else: ?>
     <form action="<?= site_url('permohonan/simpan') ?>" method="post">
         <?= csrf_field() ?>
         <input type="hidden" name="jenis_izin_id" value="<?= esc($jenis['id']) ?>">
-        <input type="hidden" name="jenis_proses" value="<?= esc($proses) ?>">
+        <input type="hidden" name="kategori_id" value="<?= esc($kategori['id']) ?>">
 
         <div class="form-baris">
-            <label for="tanggal_terima">Tanggal terima</label>
-            <input type="date" name="tanggal_terima" id="tanggal_terima" value="<?= esc(old('tanggal_terima', date('Y-m-d'))) ?>" required>
+            <label for="tanggal_terima">Tanggal terima berkas *</label>
+            <input type="date" name="tanggal_terima" id="tanggal_terima"
+                   value="<?= esc(old('tanggal_terima', date('Y-m-d'))) ?>" max="<?= date('Y-m-d') ?>" required>
         </div>
 
-        <div class="form-baris">
-            <label for="uraian_permohonan">Uraian permohonan</label>
-            <textarea name="uraian_permohonan" id="uraian_permohonan" rows="3"><?= esc(old('uraian_permohonan')) ?></textarea>
-        </div>
+        <?= view('partials/isian_dinamis', ['kolom' => $kolom, 'nilai' => $nilai]) ?>
 
-        <div class="form-baris">
-            <label for="nama_pemohon">Nama pemohon</label>
-            <input type="text" name="nama_pemohon" id="nama_pemohon" value="<?= esc(old('nama_pemohon')) ?>" required>
-        </div>
+        <?= view('partials/pilih_kegiatan', [
+            'kegiatan'        => $kegiatan,
+            'defaultKegiatan' => $defaultKegiatan ?? '',
+        ]) ?>
 
-        <div class="form-baris">
-            <label for="nama_kuasa">Kuasa pemohon (jika ada)</label>
-            <input type="text" name="nama_kuasa" id="nama_kuasa" value="<?= esc(old('nama_kuasa')) ?>">
-        </div>
-
-        <div class="form-baris">
-            <label for="lokasi">Lokasi yang dimohon</label>
-            <textarea name="lokasi" id="lokasi" rows="2"><?= esc(old('lokasi')) ?></textarea>
-        </div>
-
-        <div class="form-baris">
-            <label for="no_hp">No HP</label>
-            <input type="text" name="no_hp" id="no_hp" value="<?= esc(old('no_hp')) ?>">
-        </div>
-
-        <div class="form-baris">
-            <label>Kelengkapan berkas</label>
-            <label class="pilihan">
-                <input type="radio" name="kelengkapan" value="lengkap" <?= old('kelengkapan', 'lengkap') === 'lengkap' ? 'checked' : '' ?>> Lengkap
-            </label>
-            <label class="pilihan">
-                <input type="radio" name="kelengkapan" value="tidak_lengkap" <?= old('kelengkapan') === 'tidak_lengkap' ? 'checked' : '' ?>> Tidak lengkap
-            </label>
-        </div>
+        <?= view('partials/pemilih_penerima', [
+            'pegawaiPerPeran' => $pegawaiPerPeran,
+            'defaultPeran'    => $defaultPeran ?? '',
+            'terpilih'        => (array) old('penerima', []),
+        ]) ?>
 
         <button class="btn" type="submit">Simpan</button>
-        <a class="btn abu" href="<?= site_url('permohonan') . '?jenis=' . $jenis['id'] . '&proses=' . $proses ?>">Batal</a>
+        <a class="btn abu" href="<?= esc(site_url('permohonan') . '?jenis=' . $jenis['id'] . '&proses=' . $proses) ?>">Batal</a>
     </form>
+    <?php endif; ?>
 <?= $this->endSection() ?>
