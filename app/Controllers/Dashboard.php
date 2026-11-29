@@ -3,6 +3,7 @@
 namespace App\Controllers;
 
 use App\Libraries\Isian;
+use App\Libraries\Notifikasi;
 use App\Models\KategoriRegisterModel;
 use App\Models\JenisIzinModel;
 
@@ -17,21 +18,21 @@ class Dashboard extends BaseController
     private array $bolehRegister = ['front_office'];
 
     // Peran yang dashboard-nya berupa ringkasan; daftar berkas dibuka lewat menu "Berkas Perizinan"
-    private array $dashboardRingkas = ['admin', 'kepala_dinas'];
+    //private array $dashboardRingkas = ['admin', 'kepala_dinas'];
 
     public function index()
     {
-        $peran = (string) session()->get('peran');
-
-        if (in_array($peran, $this->dashboardRingkas, true)) {
-            return $this->ringkasan();
-        }
-
-        return $this->daftarBerkas('dashboard', 'Dashboard');
+        // Semua peran memakai dashboard yang sama: grafik dan tugas saya
+        return $this->ringkasan();
     }
 
     public function berkasPerizinan()
     {
+        // Tanpa pilihan jenis izin: tampilkan 7 kartu dulu; tabel muncul setelah satu kartu dipilih
+        if ((int) $this->request->getGet('jenis') === 0) {
+            return $this->pilihJenis();
+        }
+
         return $this->daftarBerkas('berkas-perizinan', 'Berkas Perizinan');
     }
 
@@ -77,9 +78,12 @@ class Dashboard extends BaseController
 
     private function ringkasan()
     {
-        $awal  = date('Y-m-01');
-        $akhir = date('Y-m-t');
-        $db    = \Config\Database::connect();
+        $awal    = date('Y-m-01');
+        $akhir   = date('Y-m-t');
+        $tahun   = (int) date('Y');
+        $awalTh  = $tahun . '-01-01';
+        $akhirTh = $tahun . '-12-31';
+        $db      = \Config\Database::connect();
 
         $hitung = function (?string $status) use ($db, $awal, $akhir): int {
             $b = $db->table('permohonan')
@@ -94,13 +98,180 @@ class Dashboard extends BaseController
             return $b->countAllResults();
         };
 
+        // Berkas masuk per bulan pada tahun ini
+        $perBulan = array_fill(1, 12, 0);
+
+        $rows = $db->table('permohonan')
+            ->select('MONTH(tanggal_terima) AS bln, COUNT(*) AS n', false)
+            ->where('tanggal_terima >=', $awalTh)
+            ->where('tanggal_terima <=', $akhirTh)
+            ->where('status !=', 'dibatalkan')
+            ->groupBy('bln')
+            ->get()
+            ->getResultArray();
+
+        foreach ($rows as $r) {
+            $perBulan[(int) $r['bln']] = (int) $r['n'];
+        }
+
+        // Proporsi status pada tahun ini
+        $statusTahun = ['proses' => 0, 'selesai' => 0, 'dibatalkan' => 0];
+
+        $rows = $db->table('permohonan')
+            ->select('status, COUNT(*) AS n')
+            ->where('tanggal_terima >=', $awalTh)
+            ->where('tanggal_terima <=', $akhirTh)
+            ->groupBy('status')
+            ->get()
+            ->getResultArray();
+
+        foreach ($rows as $r) {
+            if (isset($statusTahun[$r['status']])) {
+                $statusTahun[$r['status']] = (int) $r['n'];
+            }
+        }
+
+        // Jumlah berkas per jenis izin pada tahun ini
+        $perJenis = $db->table('jenis_izin')
+            ->select('jenis_izin.nama, COUNT(permohonan.id) AS n')
+            ->join(
+                'permohonan',
+                "permohonan.jenis_izin_id = jenis_izin.id AND permohonan.tanggal_terima >= '{$awalTh}' AND permohonan.tanggal_terima <= '{$akhirTh}' AND permohonan.status != 'dibatalkan'",
+                'left',
+                false
+            )
+            ->where('jenis_izin.aktif', 1)
+            ->groupBy('jenis_izin.id, jenis_izin.nama, jenis_izin.urutan')
+            ->orderBy('jenis_izin.urutan')
+            ->get()
+            ->getResultArray();
+
         return view('dashboard/ringkasan', [
-            'judul'     => 'Dashboard',
-            'periode'   => $this->namaBulan[(int) date('n')] . ' ' . date('Y'),
-            'masuk'     => $hitung(null),
-            'proses'    => $hitung('proses'),
-            'selesai'   => $hitung('selesai'),
-            'kartuTugas' => $this->kartuTugas(),
+            'judul'       => 'Dashboard',
+            'periode'     => $this->namaBulan[(int) date('n')] . ' ' . date('Y'),
+            'tahun'       => $tahun,
+            'masuk'       => $hitung(null),
+            'proses'      => $hitung('proses'),
+            'selesai'     => $hitung('selesai'),
+            'kartuTugas'  => $this->kartuTugas(),
+            'perBulan'    => $perBulan,
+            'statusTahun' => $statusTahun,
+            'perJenis'    => $perJenis,
+            'tugas'       => Notifikasi::tugas(5),
+            'berjalan'    => $this->berkasBerjalan(10),
+            'pegawaiTugas' => session()->get('peran') === 'admin' ? $this->pegawaiBertugas() : [],
+            'pengingat'    => Notifikasi::pengingat(5),
+        ]);
+    }
+
+    /** Pegawai yang masih punya tugas menunggu (untuk panel pengingat admin). */
+    private function pegawaiBertugas(): array
+    {
+        return \Config\Database::connect()->table('penugasan')
+            ->select('pengguna.id, pengguna.nama, pengguna.peran, COUNT(*) AS jumlah')
+            ->join('pengguna', 'pengguna.id = penugasan.pengguna_id')
+            ->join('langkah', 'langkah.id = penugasan.langkah_id')
+            ->join('permohonan', 'permohonan.id = langkah.permohonan_id')
+            ->where('penugasan.status', 'menunggu')
+            ->where('langkah.status', 'berjalan')
+            ->where('permohonan.status', 'proses')
+            ->groupBy('pengguna.id, pengguna.nama, pengguna.peran')
+            ->orderBy('jumlah', 'DESC')
+            ->orderBy('pengguna.nama', 'ASC')
+            ->get()
+            ->getResultArray();
+    }
+
+    /** Berkas yang sedang berjalan beserta tahapan dan penunggunya (untuk slider dashboard). */
+    private function berkasBerjalan(int $batas = 10): array
+    {
+        $db = \Config\Database::connect();
+
+        $berkas = $db->table('permohonan')
+            ->select('permohonan.id, permohonan.nomor_register, permohonan.nama_pemohon, permohonan.tanggal_terima, jenis_izin.nama AS nama_jenis')
+            ->join('jenis_izin', 'jenis_izin.id = permohonan.jenis_izin_id', 'left')
+            ->where('permohonan.status', 'proses')
+            ->orderBy('permohonan.id', 'DESC')
+            ->limit($batas)
+            ->get()
+            ->getResultArray();
+
+        if (empty($berkas)) {
+            return [];
+        }
+
+        $langkah = $db->table('langkah')
+            ->select('id, permohonan_id, urutan, kegiatan, status')
+            ->whereIn('permohonan_id', array_column($berkas, 'id'))
+            ->orderBy('permohonan_id')
+            ->orderBy('urutan')
+            ->get()
+            ->getResultArray();
+
+        $pemegang = [];
+
+        if (! empty($langkah)) {
+            $rows = $db->table('penugasan')
+                ->select('penugasan.langkah_id, penugasan.status, pengguna.nama')
+                ->join('pengguna', 'pengguna.id = penugasan.pengguna_id', 'left')
+                ->whereIn('penugasan.langkah_id', array_column($langkah, 'id'))
+                ->get()
+                ->getResultArray();
+
+            foreach ($rows as $r) {
+                $pemegang[(int) $r['langkah_id']][] = $r;
+            }
+        }
+
+        $perBerkas = [];
+
+        foreach ($langkah as $l) {
+            $l['penugasan'] = $pemegang[(int) $l['id']] ?? [];
+            $perBerkas[(int) $l['permohonan_id']][] = $l;
+        }
+
+        foreach ($berkas as &$b) {
+            $b['langkah'] = $perBerkas[(int) $b['id']] ?? [];
+        }
+        unset($b);
+
+        return $berkas;
+    }
+    
+    /** Halaman 7 kartu jenis izin (tanpa tabel). */
+    private function pilihJenis()
+    {
+        $daftarJenis = (new JenisIzinModel())->where('aktif', 1)->orderBy('urutan')->findAll();
+
+        $awal  = date('Y-m-01');
+        $akhir = date('Y-m-t');
+
+        $rows = \Config\Database::connect()->table('permohonan')
+            ->select(
+                "jenis_izin_id, "
+                . "SUM(CASE WHEN tanggal_terima >= '{$awal}' AND tanggal_terima <= '{$akhir}' THEN 1 ELSE 0 END) AS bulan_ini, "
+                . "SUM(CASE WHEN status = 'proses' THEN 1 ELSE 0 END) AS diproses",
+                false
+            )
+            ->where('status !=', 'dibatalkan')
+            ->groupBy('jenis_izin_id')
+            ->get()
+            ->getResultArray();
+
+        $hitung = [];
+
+        foreach ($rows as $r) {
+            $hitung[(int) $r['jenis_izin_id']] = [
+                'bulan_ini' => (int) $r['bulan_ini'],
+                'diproses'  => (int) $r['diproses'],
+            ];
+        }
+
+        return view('dashboard/pilih_jenis', [
+            'judul'       => 'Berkas Perizinan',
+            'periode'     => $this->namaBulan[(int) date('n')] . ' ' . date('Y'),
+            'daftarJenis' => $daftarJenis,
+            'hitung'      => $hitung,
         ]);
     }
 

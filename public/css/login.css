@@ -1,0 +1,112 @@
+/* Tampilan halaman login (memakai warna dari app.css) */
+
+body.login {
+    display: grid;
+    place-items: center;
+    min-height: 100vh;
+    padding: 32px 16px;
+    background:
+        radial-gradient(circle at 12% 8%, #F9EBE0 0, transparent 45%),
+        radial-gradient(circle at 92% 92%, #E3ECE7 0, transparent 45%),
+        var(--latar);
+}
+
+.login-box {
+    width: 100%;
+    max-width: 400px;
+    padding: 34px 30px 28px;
+    background: #fff;
+    border: 1px solid var(--garis);
+    border-radius: 20px;
+    box-shadow: 0 10px 40px rgba(46, 66, 84, .12);
+}
+
+.login-brand { margin-bottom: 22px; text-align: center; }
+
+.login-brand .logo {
+    width: 54px;
+    height: 54px;
+    display: grid;
+    place-items: center;
+    margin: 0 auto 12px;
+    border-radius: 16px;
+    background: var(--hijau);
+    color: var(--hijau-gelap);
+    font-size: 22px;
+    font-weight: 600;
+}
+
+.login-brand h1 { margin: 0; font-size: 1.35rem; font-weight: 600; color: var(--biru-tua); }
+.login-brand p { margin: 4px 0 0; color: var(--redup); font-size: 14px; }
+
+.login-box h2 { margin: 0 0 16px; font-size: 1.05rem; font-weight: 600; text-align: center; }
+
+/* Tombol pilih peran */
+a.peran {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+    padding: 13px 16px;
+    background: #fff;
+    border: 1px solid var(--garis);
+    border-radius: 12px;
+    color: var(--tinta);
+    font-weight: 500;
+    text-decoration: none;
+    transition: background .15s, border-color .15s, transform .15s;
+}
+
+a.peran::after { content: "\2192"; color: var(--nude); }
+a.peran:hover { background: var(--krem); border-color: var(--nude); color: var(--cokelat); transform: translateX(2px); }
+a.peran:hover::after { color: var(--cokelat); }
+
+/* Tautan Login Admin */
+a.admin {
+    position: fixed;
+    left: 16px;
+    bottom: 16px;
+    z-index: 10;
+    color: var(--redup);
+    font-size: 13px;
+    text-decoration: none;
+}
+
+a.admin:hover { color: var(--cokelat); text-decoration: underline; }
+
+/* Form login */
+.login-box label { display: block; margin: 16px 0 6px; font-size: 14px; font-weight: 600; }
+
+.login-box select,
+.login-box input[type=password] {
+    width: 100%;
+    padding: 11px 12px;
+    border: 1px solid #D8CCBF;
+    border-radius: 10px;
+    background: #fff;
+    color: var(--tinta);
+    font: inherit;
+}
+
+.login-box select:focus,
+.login-box input[type=password]:focus {
+    outline: none;
+    border-color: #B89B80;
+    box-shadow: 0 0 0 3px rgba(215, 191, 169, .45);
+}
+
+.btn.masuk { width: 100%; margin-top: 20px; padding: 12px; font-size: 15px; }
+
+.login-box .error {
+    margin-bottom: 12px;
+    padding: 10px 14px;
+    background: var(--merah-muda);
+    color: #8A3F30;
+    border: 1px solid #D9A99D;
+    border-left-width: 4px;
+    border-radius: 10px;
+    font-size: 14px;
+}
+
+.kembali { display: block; margin-top: 18px; text-align: center; font-size: 14px; text-decoration: none; color: var(--cokelat); }
+.kembali:hover { text-decoration: underline; color: var(--cokelat); }

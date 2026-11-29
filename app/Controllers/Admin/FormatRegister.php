@@ -254,8 +254,226 @@ class FormatRegister extends BaseController
         return redirect()->to($this->alamatDaftar($item))->with('sukses', 'Status kategori diubah.');
     }
 
-    // ---------- Kolom ----------
+    public function kategoriHapus($id)
+    {
+        $item  = $this->ambilKategori((int) $id);
+        $balik = redirect()->to($this->alamatDaftar($item));
+        $db    = \Config\Database::connect();
 
+        $jumlahBerkas = $db->table('permohonan')->where('kategori_id', $item['id'])->countAllResults();
+
+        if ($jumlahBerkas > 0) {
+            return $balik->with('error', 'Kategori "' . $item['nama'] . '" sudah dipakai ' . $jumlahBerkas . ' berkas, jadi tidak bisa dihapus. Nonaktifkan saja.');
+        }
+
+        try {
+            $db->transStart();
+            $db->table('kolom_register')->where('kategori_id', $item['id'])->delete();
+            $db->table('kategori_register')->where('id', $item['id'])->delete();
+            $db->transComplete();
+
+            if ($db->transStatus() === false) {
+                throw new \RuntimeException('Gagal menghapus kategori.');
+            }
+        } catch (\Throwable $e) {
+            return $balik->with('error', 'Kategori tidak dapat dihapus karena masih terhubung dengan data lain. Nonaktifkan saja.');
+        }
+
+        return $balik->with('sukses', 'Kategori "' . $item['nama'] . '" dihapus.');
+    }
+
+    // =====================================================================
+    //  EDITOR KOLOM ALA EXCEL (balasan JSON, dipanggil tanpa pindah halaman)
+    // =====================================================================
+
+    public function editor(int $id)
+    {
+        $db = db_connect();
+
+        $kategori = $db->table('kategori_register')->where('id', $id)->get()->getRowArray();
+
+        if (! $kategori) {
+            return redirect()->to(site_url('admin/format-register'))->with('error', 'Kategori tidak ditemukan.');
+        }
+
+        $kolom = $db->table('kolom_register')
+            ->where('kategori_id', $id)
+            ->orderBy('urutan', 'ASC')
+            ->orderBy('id', 'ASC')
+            ->get()->getResultArray();
+
+        return view('admin/format_register/editor', [
+            'kategori' => $kategori,
+            'kolom'    => $kolom,
+        ]);
+    }
+
+    private function balasJson(bool $ok, string $pesan = '', array $data = [])
+    {
+        return $this->response->setJSON(['ok' => $ok, 'pesan' => $pesan, 'data' => $data]);
+    }
+
+    private function ambilKolomRegister(int $id): ?array
+    {
+        return db_connect()->table('kolom_register')->where('id', $id)->get()->getRowArray() ?: null;
+    }
+
+    public function ajaxTambah()
+    {
+        $db         = db_connect();
+        $kategoriId = (int) $this->request->getPost('kategori_id');
+        $label      = trim((string) $this->request->getPost('label'));
+        $tipe       = (string) ($this->request->getPost('tipe') ?: 'teks');
+
+        $tipeBoleh = ['teks', 'teks_panjang', 'angka', 'tanggal', 'nomor_tanggal'];
+
+        if (! in_array($tipe, $tipeBoleh, true)) {
+            return $this->balasJson(false, 'Jenis isian tidak dikenal.');
+        }
+
+        if ($label === '' || mb_strlen($label) > 100) {
+            return $this->balasJson(false, 'Nama kolom wajib diisi (maksimal 100 karakter).');
+        }
+
+        if (! $db->table('kategori_register')->where('id', $kategoriId)->countAllResults()) {
+            return $this->balasJson(false, 'Kategori tidak ditemukan.');
+        }
+
+        // Kunci dibuat otomatis dari nama kolom, dijaga tetap unik di kategori ini.
+        $dasar = trim(preg_replace('/[^a-z0-9]+/', '_', strtolower($label)), '_');
+        $dasar = $dasar === '' ? 'kolom' : substr($dasar, 0, 40);
+        $kunci = $dasar;
+        $n     = 2;
+
+        while ($db->table('kolom_register')->where('kategori_id', $kategoriId)->where('kunci', $kunci)->countAllResults() > 0) {
+            $kunci = $dasar . '_' . $n++;
+        }
+
+        $maks = $db->table('kolom_register')->selectMax('urutan')
+            ->where('kategori_id', $kategoriId)->get()->getRowArray();
+        $urutan = (int) ($maks['urutan'] ?? 0) + 1;
+
+        $baris = [
+            'kategori_id'         => $kategoriId,
+            'kunci'               => $kunci,
+            'label'               => $label,
+            'tipe'                => $tipe,
+            'pilihan'             => null,
+            'wajib'               => 0,
+            'tampil_rekap'        => 1,
+            'kelompok_rekap'      => null,
+            'urutan'              => $urutan,
+            'diisi_oleh_peran'    => 'front_office',
+            'diisi_pada_kegiatan' => null,
+            'aktif'               => 1,
+        ];
+
+        if ($db->fieldExists('created_at', 'kolom_register')) {
+            $baris['created_at'] = date('Y-m-d H:i:s');
+        }
+
+        try {
+            $db->table('kolom_register')->insert($baris);
+        } catch (\Throwable $e) {
+            return $this->balasJson(false, 'Gagal menambah kolom: ' . $e->getMessage());
+        }
+
+        return $this->balasJson(true, 'Kolom ditambahkan.', [
+            'id'     => (int) $db->insertID(),
+            'kunci'  => $kunci,
+            'label'  => $label,
+            'tipe'   => $tipe,
+            'urutan' => $urutan,
+        ]);
+    }
+
+    public function ajaxNama()
+    {
+        $id    = (int) $this->request->getPost('id');
+        $label = trim((string) $this->request->getPost('label'));
+
+        if (! $this->ambilKolomRegister($id)) {
+            return $this->balasJson(false, 'Kolom tidak ditemukan.');
+        }
+
+        if ($label === '' || mb_strlen($label) > 100) {
+            return $this->balasJson(false, 'Nama kolom wajib diisi (maksimal 100 karakter).');
+        }
+
+        db_connect()->table('kolom_register')->where('id', $id)->update(['label' => $label]);
+
+        return $this->balasJson(true, 'Nama kolom diperbarui.', ['label' => $label]);
+    }
+
+    public function ajaxGeser()
+    {
+        $db   = db_connect();
+        $id   = (int) $this->request->getPost('id');
+        $arah = (string) $this->request->getPost('arah');
+        $kol  = $this->ambilKolomRegister($id);
+
+        if (! $kol || ! in_array($arah, ['kiri', 'kanan'], true)) {
+            return $this->balasJson(false, 'Permintaan tidak valid.');
+        }
+
+        $semua = $db->table('kolom_register')->select('id')
+            ->where('kategori_id', $kol['kategori_id'])
+            ->orderBy('urutan', 'ASC')->orderBy('id', 'ASC')
+            ->get()->getResultArray();
+
+        $ids    = array_map('intval', array_column($semua, 'id'));
+        $posisi = array_search($id, $ids, true);
+        $tujuan = $arah === 'kiri' ? $posisi - 1 : $posisi + 1;
+
+        if ($posisi === false || $tujuan < 0 || $tujuan >= count($ids)) {
+            return $this->balasJson(true, 'Sudah di ujung.');
+        }
+
+        [$ids[$posisi], $ids[$tujuan]] = [$ids[$tujuan], $ids[$posisi]];
+
+        $db->transStart();
+        foreach ($ids as $i => $kid) {
+            $db->table('kolom_register')->where('id', $kid)->update(['urutan' => $i + 1]);
+        }
+        $db->transComplete();
+
+        return $this->balasJson($db->transStatus() !== false, 'Urutan diperbarui.');
+    }
+
+    public function ajaxAktif()
+    {
+        $id  = (int) $this->request->getPost('id');
+        $kol = $this->ambilKolomRegister($id);
+
+        if (! $kol) {
+            return $this->balasJson(false, 'Kolom tidak ditemukan.');
+        }
+
+        $baru = (int) $kol['aktif'] === 1 ? 0 : 1;
+        db_connect()->table('kolom_register')->where('id', $id)->update(['aktif' => $baru]);
+
+        return $this->balasJson(true, $baru ? 'Kolom diaktifkan.' : 'Kolom dinonaktifkan.', ['aktif' => $baru]);
+    }
+
+    public function ajaxHapus()
+    {
+        $id  = (int) $this->request->getPost('id');
+        $kol = $this->ambilKolomRegister($id);
+
+        if (! $kol) {
+            return $this->balasJson(false, 'Kolom tidak ditemukan.');
+        }
+
+        try {
+            db_connect()->table('kolom_register')->where('id', $id)->delete();
+        } catch (\Throwable $e) {
+            return $this->balasJson(false, 'Kolom tidak dapat dihapus karena sudah dipakai data berkas. Nonaktifkan saja.');
+        }
+
+        return $this->balasJson(true, 'Kolom dihapus.');
+    }
+
+    // ---------- Kolom ----------
     public function kolom($id)
     {
         $kategori = $this->ambilKategori((int) $id);

@@ -43,6 +43,27 @@ abstract class BaseController extends Controller
         // Caution: Do not edit this line.
         parent::initController($request, $response, $logger);
 
+        // Segarkan nama dan peran di sesi dari database (kalau admin mengubahnya).
+        $idLogin = (int) session()->get('user_id');
+
+        if ($idLogin > 0) {
+            $akun = \Config\Database::connect()->table('pengguna')
+                ->select('nama, peran')
+                ->where('id', $idLogin)
+                ->get()
+                ->getRowArray();
+
+            if ($akun) {
+                if ($akun['nama'] !== session()->get('nama')) {
+                    session()->set('nama', $akun['nama']);
+                }
+
+                if ($akun['peran'] !== session()->get('peran')) {
+                    session()->set('peran', $akun['peran']);
+                }
+            }
+        }
+
         // Preload any models, libraries, etc, here.
         // $this->session = service('session');
     }

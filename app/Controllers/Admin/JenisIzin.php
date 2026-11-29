@@ -122,16 +122,60 @@ class JenisIzin extends BaseController
 
     public function hapus($id)
     {
-        $id = (int) $id;
-        $this->ambil($id);
+        $id    = (int) $id;
+        $db    = \Config\Database::connect();
+        $balik = redirect()->to('/admin/jenis-izin');
 
-        if ($this->sudahDipakai($id)) {
-            return redirect()->to('/admin/jenis-izin')
-                ->with('error', 'Jenis izin ini sudah punya berkas, jadi tidak bisa dihapus. Nonaktifkan saja.');
+        $jenis = $db->table('jenis_izin')->where('id', $id)->get()->getRowArray();
+
+        if (! $jenis) {
+            return $balik->with('error', 'Jenis izin tidak ditemukan.');
         }
 
-        $this->model()->delete($id);
+        // Sudah dipakai berkas? Jangan dihapus, nonaktifkan saja.
+        if ($db->tableExists('permohonan')) {
+            $jumlahBerkas = $db->table('permohonan')->where('jenis_izin_id', $id)->countAllResults();
 
-        return redirect()->to('/admin/jenis-izin')->with('sukses', 'Jenis izin berhasil dihapus.');
+            if ($jumlahBerkas > 0) {
+                return $balik->with('error', 'Jenis izin "' . $jenis['nama'] . '" sudah dipakai ' . $jumlahBerkas . ' berkas, jadi tidak bisa dihapus. Nonaktifkan saja.');
+            }
+        }
+
+        // Masih punya Format Register?
+        if ($db->tableExists('kategori_register')) {
+            $jumlahFormat = $db->table('kategori_register')->where('jenis_izin_id', $id)->countAllResults();
+
+            if ($jumlahFormat > 0) {
+                return $balik->with('error', 'Jenis izin "' . $jenis['nama'] . '" masih punya ' . $jumlahFormat . ' Format Register. Hapus format registernya dulu, atau nonaktifkan jenis izin ini.');
+            }
+        }
+
+        try {
+            $db->transStart();
+
+            // Tahapan alur adalah pengaturan milik jenis izin ini, ikut dihapus.
+            if ($db->tableExists('tahapan_alur')) {
+                $db->table('tahapan_alur')->where('jenis_izin_id', $id)->delete();
+            }
+
+            $db->table('jenis_izin')->where('id', $id)->delete();
+            $db->transComplete();
+
+            if ($db->transStatus() === false) {
+                throw new \RuntimeException('Gagal menghapus jenis izin.');
+            }
+        } catch (\Throwable $e) {
+            // Ambil nama tabel yang menghalangi dari pesan error MySQL.
+            $tabel = null;
+
+            if (preg_match('/`[^`]+`\.`([^`]+)`, CONSTRAINT/', $e->getMessage(), $m)) {
+                $tabel = $m[1];
+            }
+
+            return $balik->with('error', 'Jenis izin tidak dapat dihapus karena masih terhubung dengan data lain'
+                . ($tabel ? ' (tabel ' . $tabel . ')' : '') . '. Nonaktifkan saja.');
+        }
+
+        return $balik->with('sukses', 'Jenis izin "' . $jenis['nama'] . '" dihapus.');
     }
 }

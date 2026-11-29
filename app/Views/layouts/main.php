@@ -1,141 +1,239 @@
+<?php
+$uri         = uri_string();
+$kegiatanGet = (string) service('request')->getGet('kegiatan');
+$peranSaya   = (string) session()->get('peran');
+$namaSaya    = (string) session()->get('nama');
+
+$awal  = static fn (string $p): bool => $uri === $p || str_starts_with($uri, $p . '/');
+$aktif = static fn (bool $kondisi): string => $kondisi ? 'aktif' : '';
+?>
 <!DOCTYPE html>
 <html lang="id">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= esc($judul ?? 'Tracking Perizinan') ?></title>
-    <style>
-        * { box-sizing: border-box; }
-        body { margin: 0; font-family: Arial, sans-serif; background: #f2f4f7; display: flex; min-height: 100vh; }
-        .sidebar { width: 230px; background: #1b2a41; color: #fff; padding: 18px 0; display: flex; flex-direction: column; }
-        .brand { padding: 0 18px 16px; font-weight: bold; font-size: 17px; border-bottom: 1px solid #33445f; }
-        .sidebar nav { flex: 1; padding-top: 10px; }
-        .sidebar a { display: block; padding: 10px 18px; color: #dbe4f0; text-decoration: none; }
-        .sidebar a:hover { background: #26395a; }
-        .grup { padding: 14px 18px 4px; font-size: 12px; text-transform: uppercase; color: #8fa3bf; }
-        .user { padding: 14px 18px; border-top: 1px solid #33445f; font-size: 14px; }
-        .user small { color: #8fa3bf; display: block; margin-bottom: 8px; }
-        .isi { flex: 1; padding: 26px; min-width: 0; }
-        .notif { padding: 10px 14px; border-radius: 6px; margin-bottom: 16px; }
-        .notif.sukses { background: #e6f6ec; color: #17653a; }
-        .notif.error { background: #fde8e8; color: #b42318; }
-
-        h2 { margin-top: 0; }
-        table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 8px; overflow: hidden; }
-        th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid #e4e7ec; }
-        th { background: #eef1f6; }
-        .btn { display: inline-block; padding: 8px 14px; background: #1f6feb; color: #fff; border: 0; border-radius: 6px; text-decoration: none; cursor: pointer; font-size: 14px; }
-        .btn.kecil { padding: 5px 10px; font-size: 13px; }
-        .btn.abu { background: #667085; }
-        .btn.merah { background: #d92d20; }
-        .form-baris { margin-bottom: 14px; }
-        .form-baris label { display: block; font-weight: bold; margin-bottom: 6px; }
-        .form-baris input[type=text], .form-baris input[type=number], .form-baris input[type=date] { width: 100%; max-width: 380px; padding: 9px; }
-        .form-baris textarea { width: 100%; max-width: 480px; padding: 9px; font-family: inherit; }
-        .form-baris label.pilihan { display: inline-block; font-weight: normal; margin-right: 16px; }
-        .tab-baris { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
-        .tab-baris.sub { margin-top: -4px; }
-        .tab { padding: 8px 14px; background: #e4e7ec; color: #1b2a41; text-decoration: none; border-radius: 6px; font-size: 14px; }
-        .tab.aktif { background: #1f6feb; color: #fff; }
-        .filter { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 16px; }
-        .filter select { padding: 8px; }
-        .kartu-baris { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
-        .kartu { background: #fff; padding: 14px 18px; border-radius: 8px; min-width: 150px; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
-        .kartu .angka { font-size: 26px; font-weight: bold; }
-        .kartu .label { color: #667085; font-size: 13px; }
-        .tabel-geser { overflow-x: auto; }
-
-        .info td { padding: 6px 10px 6px 0; border: 0; vertical-align: top; }
-        .info td:first-child { width: 190px; color: #667085; }
-        .info { background: transparent; width: auto; }
-        .baris-aktif td { background: #fff8e1; }
-        .badge { padding: 3px 8px; border-radius: 10px; font-size: 12px; background: #e4e7ec; }
-        .badge.hijau { background: #e6f6ec; color: #17653a; }
-        .badge.kuning { background: #fff1c2; color: #7a5b00; }
-
-        .form-baris select { width: 100%; max-width: 380px; padding: 9px; }
-
-        .pp-daftar { margin-top: 10px; padding: 10px 12px; background: #fff; border: 1px solid #e4e7ec; border-radius: 6px; max-width: 380px; }
-        .form-baris label.pp-item { display: block; font-weight: normal; margin: 6px 0; }
-        .pp-ringkasan { color: #667085; font-size: 13px; margin-top: 8px; }
-        .pp-kosong { margin: 0; color: #667085; }
-
-        .form-baris label.sub-label { font-weight: normal; margin-top: 12px; }
-        .form-baris small { display: block; color: #667085; margin-top: 4px; }
-
-        .pilih-kategori a { display: block; padding: 10px 14px; margin-bottom: 8px; background: #fff; border: 1px solid #e4e7ec; border-radius: 6px; color: #1b2a41; text-decoration: none; }
-        .pilih-kategori a:hover { background: #eef1f6; }
-        .badge.merah { background: #fde8e8; color: #b42318; }
-
-        .judul-rekap { text-align: center; margin: 14px 0; }
-        table.rekap { background: #fff; }
-        table.rekap th, table.rekap td { border: 1px solid #333; vertical-align: top; }
-        table.rekap th { background: #fff; text-align: center; font-size: 12px; }
-        table.rekap td.tengah { text-align: center; }
-
-        @page { size: A4 landscape; margin: 10mm; }
-
-        @media print {
-            body { display: block; background: #fff; }
-            .sidebar, .tidak-cetak, .notif { display: none !important; }
-            .isi { padding: 0; }
-            .isi > h2 { display: none; }
-            table.rekap { font-size: 11px; }
-        }
-
-        @media (max-width: 768px) {
-            body { flex-direction: column; }
-            .sidebar { width: 100%; }
-        }
-    </style>
+    <link rel="stylesheet" href="<?= base_url('css/app.css') ?>?v=<?= @filemtime(FCPATH . 'css/app.css') ?>">
 </head>
 <body>
     <aside class="sidebar">
-        <div class="brand">Tracking Perizinan</div>
+        <div class="brand">
+            <span class="logo">T</span>
+            <span>Tracking Perizinan</span>
+        </div>
+
         <nav>
-            <a href="<?= site_url('dashboard') ?>">Dashboard</a>
-            <?php $peranSaya = session()->get('peran'); ?>
+            <a class="<?= $aktif($awal('dashboard')) ?>" href="<?= site_url('dashboard') ?>">Dashboard</a>
+
             <?php if ($peranSaya === 'verifikator'): ?>
-                <a href="<?= site_url('tugas') . '?kegiatan=Verifikasi' ?>">Verifikasi Berkas</a>
-                <a href="<?= site_url('tugas') . '?kegiatan=Validasi' ?>">Validasi Berkas</a>
+                <a class="<?= $aktif($uri === 'tugas' && $kegiatanGet === 'Verifikasi') ?>" href="<?= site_url('tugas') . '?kegiatan=Verifikasi' ?>">Verifikasi Berkas</a>
+                <a class="<?= $aktif($uri === 'tugas' && $kegiatanGet === 'Validasi') ?>" href="<?= site_url('tugas') . '?kegiatan=Validasi' ?>">Validasi Berkas</a>
             <?php elseif ($peranSaya !== 'admin'): ?>
-                <a href="<?= site_url('tugas') ?>">Tugas Saya</a>
+                <a class="<?= $aktif($awal('tugas')) ?>" href="<?= site_url('tugas') ?>">Tugas Saya</a>
             <?php endif; ?>
 
-            <?php if (session()->get('peran') === 'front_office'): ?>
+            <div class="grup">Perizinan</div>
+            <a class="<?= $aktif($awal('berkas-perizinan') || $awal('permohonan')) ?>" href="<?= site_url('berkas-perizinan') ?>">Berkas Perizinan</a>
+
+            <?php if ($peranSaya === 'front_office'): ?>
                 <div class="grup">Register</div>
-                <a href="<?= site_url('admin/format-register') ?>">Format Register</a>
+                <a class="<?= $aktif($awal('admin/format-register')) ?>" href="<?= site_url('admin/format-register') ?>">Format Register</a>
             <?php endif; ?>
 
-            <?php if (in_array(session()->get('peran'), ['admin', 'kepala_dinas'], true)): ?>
-                <div class="grup">Perizinan</div>
-                <a href="<?= site_url('berkas-perizinan') ?>">Berkas Perizinan</a>
-            <?php endif; ?>
-
-            <?php if (session()->get('peran') === 'admin'): ?>
+            <?php if ($peranSaya === 'admin'): ?>
                 <div class="grup">Master Data</div>
-                <a href="<?= site_url('admin/jenis-izin') ?>">Jenis Izin</a>
-                <a href="<?= site_url('admin/pengguna') ?>">Pengguna</a>
-                <a href="<?= site_url('admin/format-register') ?>">Format Register</a>
-                <a href="<?= site_url('admin/kegiatan') ?>">Kegiatan</a>
+                <a class="<?= $aktif($awal('admin/jenis-izin')) ?>" href="<?= site_url('admin/jenis-izin') ?>">Jenis Izin</a>
+                <a class="<?= $aktif($awal('admin/pengguna')) ?>" href="<?= site_url('admin/pengguna') ?>">Pengguna</a>
+                <a class="<?= $aktif($awal('admin/format-register')) ?>" href="<?= site_url('admin/format-register') ?>">Format Register</a>
+                <a class="<?= $aktif($awal('admin/kegiatan')) ?>" href="<?= site_url('admin/kegiatan') ?>">Kegiatan</a>
+                <?php $jmlMenunggu = (int) \Config\Database::connect()->table('pengguna')->where('status_akun', 'menunggu')->countAllResults(); ?>
+                <a href="<?= site_url('persetujuan-akun') ?>" class="<?= $awal('persetujuan-akun') ? 'aktif' : '' ?>">Persetujuan Akun<?php if ($jmlMenunggu > 0): ?> <span class="badge-menu"><?= $jmlMenunggu ?></span><?php endif; ?></a>
             <?php endif; ?>
         </nav>
-        <div class="user">
-            <?= esc(session()->get('nama')) ?>
-            <small><?= esc(session()->get('peran')) ?></small>
-            <a href="<?= site_url('logout') ?>" style="padding:0;">Keluar</a>
-        </div>
+        
+        <?php $fotoSaya = \Config\Database::connect()->table('pengguna')->select('foto')->where('id', (int) session()->get('user_id'))->get()->getRowArray()['foto'] ?? null; ?>
+            <div class="akun-bawah">
+                <a class="akun-link" href="<?= site_url('profil-saya') ?>" title="Buka profil saya">
+                    <?php if ($fotoSaya): ?>
+                        <img class="akun-bulat" src="<?= base_url($fotoSaya) ?>" alt="">
+                    <?php else: ?>
+                        <span class="akun-bulat"><?= esc(mb_strtoupper(mb_substr($namaSaya, 0, 1))) ?></span>
+                    <?php endif; ?>
+                    <span class="akun-wadah">
+                        <span class="akun-nama"><?= esc($namaSaya) ?></span>
+                        <span class="akun-peran"><?= esc(ucwords(str_replace('_', ' ', $peranSaya))) ?></span>
+                    </span>
+                </a>
+                <a class="keluar" href="<?= site_url('logout') ?>">Keluar</a>
+            </div>
     </aside>
 
     <main class="isi">
-        <?php if (session()->getFlashdata('sukses')): ?>
-            <div class="notif sukses"><?= esc(session()->getFlashdata('sukses')) ?></div>
-        <?php endif; ?>
-        <?php if (session()->getFlashdata('error')): ?>
-            <div class="notif error"><?= esc(session()->getFlashdata('error')) ?></div>
-        <?php endif; ?>
-
         <?= $this->renderSection('content') ?>
     </main>
+<?php
+$pesanError  = session()->getFlashdata('error');
+$pesanSukses = session()->getFlashdata('sukses');
+$popup       = $pesanError ? ['error', $pesanError] : ($pesanSukses ? ['sukses', $pesanSukses] : null);
+?>
+<?php if ($popup): ?>
+    <div class="popup-lapisan tidak-cetak" id="popup" role="dialog" aria-modal="true" aria-labelledby="popup-judul">
+        <div class="popup-kartu <?= esc($popup[0]) ?>">
+            <div class="popup-ikon">
+                <?php if ($popup[0] === 'sukses'): ?>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg>
+                <?php else: ?>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7v6"/><path d="M12 17h.01"/></svg>
+                <?php endif; ?>
+            </div>
+            <h3 id="popup-judul"><?= $popup[0] === 'sukses' ? 'Berhasil' : 'Terjadi Kesalahan' ?></h3>
+            <p><?= esc($popup[1]) ?></p>
+            <button type="button" class="btn" id="popup-tutup">OK</button>
+            <?php if ($popup[0] === 'sukses'): ?>
+                <div class="popup-waktu"><span></span></div>
+            <?php endif; ?>
+        </div>
+    </div>
+
+    <script>
+    (function () {
+        var p = document.getElementById('popup');
+
+        if (! p) { return; }
+
+        var timer;
+
+        function tutup() {
+            if (p.classList.contains('keluar')) { return; }
+
+            p.classList.add('keluar');
+            clearTimeout(timer);
+            setTimeout(function () { p.remove(); }, 280);
+        }
+
+        var tombol = document.getElementById('popup-tutup');
+
+        tombol.addEventListener('click', tutup);
+        p.addEventListener('click', function (e) { if (e.target === p) { tutup(); } });
+        document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { tutup(); } });
+
+        if (p.querySelector('.popup-kartu.sukses')) { timer = setTimeout(tutup, 3500); }
+
+        tombol.focus();
+    })();
+    </script>
+<?php endif; ?>
+
+<script>
+(function () {
+    var POLA = /confirm\(\s*(['"])((?:\\.|(?!\1)[^\\])*)\1\s*\)/;
+
+    var IKON_TANYA  = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9a3 3 0 1 1 4.5 2.6c-1 .6-1.5 1.1-1.5 2.4"/><path d="M12 17h.01"/></svg>';
+    var IKON_BAHAYA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 2.4 17.5a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>';
+
+    function bersihkan(s) {
+        return s
+            .replace(/\\x([0-9A-Fa-f]{2})/g, function (_, h) { return String.fromCharCode(parseInt(h, 16)); })
+            .replace(/\\u([0-9A-Fa-f]{4})/g, function (_, h) { return String.fromCharCode(parseInt(h, 16)); })
+            .replace(/\\(['"\\\/])/g, '$1');
+    }
+
+    // Ubah confirm() bawaan browser menjadi atribut data-konfirmasi.
+    document.querySelectorAll('[onsubmit*="confirm("], [onclick*="confirm("]').forEach(function (el) {
+        ['onsubmit', 'onclick'].forEach(function (a) {
+            var v = el.getAttribute(a);
+
+            if (! v) { return; }
+
+            var m = v.match(POLA);
+
+            if (m) {
+                el.dataset.konfirmasi = bersihkan(m[2]);
+                el.removeAttribute(a);
+            }
+        });
+    });
+
+    function tanya(pesan, ya) {
+        var bahaya = /hapus|tolak|batalkan|buang/i.test(pesan);
+        var p      = document.createElement('div');
+
+        p.className = 'popup-lapisan tidak-cetak';
+        p.setAttribute('role', 'dialog');
+        p.setAttribute('aria-modal', 'true');
+        p.innerHTML =
+            '<div class="popup-kartu ' + (bahaya ? 'bahaya' : 'tanya') + '">' +
+                '<div class="popup-ikon">' + (bahaya ? IKON_BAHAYA : IKON_TANYA) + '</div>' +
+                '<h3>Konfirmasi</h3>' +
+                '<p></p>' +
+                '<div class="popup-aksi">' +
+                    '<button type="button" class="btn abu" data-a="batal">Batal</button>' +
+                    '<button type="button" class="btn ' + (bahaya ? 'merah' : '') + '" data-a="ya">Ya, lanjutkan</button>' +
+                '</div>' +
+            '</div>';
+        p.querySelector('p').textContent = pesan;
+        document.body.appendChild(p);
+
+        function tutup(lanjut) {
+            document.removeEventListener('keydown', tekan);
+            p.classList.add('keluar');
+            setTimeout(function () { p.remove(); }, 260);
+
+            if (lanjut) { ya(); }
+        }
+
+        function tekan(e) { if (e.key === 'Escape') { tutup(false); } }
+
+        document.addEventListener('keydown', tekan);
+        p.addEventListener('click', function (e) {
+            if (e.target === p) { tutup(false); }
+        });
+        p.querySelector('[data-a="batal"]').addEventListener('click', function () { tutup(false); });
+        p.querySelector('[data-a="ya"]').addEventListener('click', function () { tutup(true); });
+        p.querySelector('[data-a="batal"]').focus();
+    }
+
+    // Form yang perlu konfirmasi
+    document.addEventListener('submit', function (e) {
+        var f = e.target;
+
+        if (! f.dataset || ! f.dataset.konfirmasi) { return; }
+
+        if (f.dataset.lanjut === '1') {
+            f.dataset.lanjut = '';
+            return;
+        }
+
+        e.preventDefault();
+
+        var pengirim = e.submitter || null;
+
+        tanya(f.dataset.konfirmasi, function () {
+            f.dataset.lanjut = '1';
+
+            if (f.requestSubmit) { f.requestSubmit(pengirim); } else { f.submit(); }
+        });
+    }, true);
+
+    // Tombol atau tautan yang perlu konfirmasi
+    document.addEventListener('click', function (e) {
+        var el = e.target.closest ? e.target.closest('[data-konfirmasi]') : null;
+
+        if (! el || el.tagName === 'FORM') { return; }
+
+        if (el.dataset.lanjut === '1') {
+            el.dataset.lanjut = '';
+            return;
+        }
+
+        e.preventDefault();
+
+        tanya(el.dataset.konfirmasi, function () {
+            el.dataset.lanjut = '1';
+            el.click();
+        });
+    }, true);
+})();
+</script>
 </body>
 </html>

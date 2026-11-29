@@ -1,7 +1,10 @@
 <?= $this->extend('layouts/main') ?>
 
 <?= $this->section('content') ?>
-    <h2><?= esc($judul) ?></h2>
+    <div class="judul-baris">
+        <h2><?= esc($jenis['nama'] ?? $judul) ?></h2>
+        <a class="btn kecil abu" href="<?= site_url('berkas-perizinan') ?>">&larr; Semua jenis izin</a>
+    </div>
 
     <?php if (empty($daftarJenis)): ?>
         <p>Belum ada jenis izin aktif. Admin bisa menambahkannya lewat menu Master Data.</p>
@@ -21,30 +24,16 @@
         };
         ?>
 
-        <?php if (! empty($kartuTugas)): ?>
-            <div class="kartu-baris tidak-cetak">
-                <?php foreach ($kartuTugas as $k): ?>
-                    <a class="kartu" href="<?= esc($k['url']) ?>" style="text-decoration:none; color:inherit;">
-                        <div class="angka"><?= (int) $k['jumlah'] ?></div>
-                        <div class="label"><?= esc($k['label']) ?> &rarr;</div>
-                    </a>
-                <?php endforeach; ?>
-            </div>
-        <?php endif; ?>
-
-        <div class="tab-baris tidak-cetak">
-            <?php foreach ($daftarJenis as $j): ?>
-                <a class="tab <?= (int) $j['id'] === (int) $jenis['id'] ? 'aktif' : '' ?>"
-                   href="<?= esc($url(['jenis' => $j['id'], 'proses' => 'permohonan', 'kategori' => ''])) ?>">
-                    <?= esc($j['nama']) ?>
-                </a>
-            <?php endforeach; ?>
-        </div>
-
         <?php if ($jenis['punya_pencabutan']): ?>
-            <div class="tab-baris sub tidak-cetak">
-                <a class="tab <?= $proses === 'permohonan' ? 'aktif' : '' ?>" href="<?= esc($url(['proses' => 'permohonan', 'kategori' => ''])) ?>">Register Masuk</a>
-                <a class="tab <?= $proses === 'pencabutan' ? 'aktif' : '' ?>" href="<?= esc($url(['proses' => 'pencabutan', 'kategori' => ''])) ?>">Register Pencabutan</a>
+            <div class="pilih-proses tidak-cetak">
+                <a class="proses-kartu <?= $proses === 'permohonan' ? 'aktif' : '' ?>" href="<?= esc($url(['proses' => 'permohonan', 'kategori' => ''])) ?>">
+                    <strong>Register Masuk</strong>
+                    <small>Berkas permohonan izin</small>
+                </a>
+                <a class="proses-kartu <?= $proses === 'pencabutan' ? 'aktif' : '' ?>" href="<?= esc($url(['proses' => 'pencabutan', 'kategori' => ''])) ?>">
+                    <strong>Register Pencabutan</strong>
+                    <small>Berkas pencabutan izin</small>
+                </a>
             </div>
         <?php endif; ?>
 

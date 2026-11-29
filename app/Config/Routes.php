@@ -9,6 +9,8 @@ $routes->get('login/(:segment)', 'Auth::formLogin/$1');
 $routes->post('login/proses', 'Auth::proses');
 $routes->get('logout', 'Auth::logout');
 $routes->get('dashboard', 'Dashboard::index', ['filter' => 'auth']);
+$routes->get('daftar', 'Daftar::index');
+$routes->post('daftar', 'Daftar::simpan');
 
 $routes->group('permohonan', ['filter' => 'auth:front_office'], function ($routes) {
     $routes->get('/', 'Dashboard::berkasPerizinan');
@@ -28,6 +30,13 @@ $routes->group('', ['filter' => 'auth'], function ($routes) {
     $routes->get('berkas/(:num)/cetak', 'Berkas::cetak/$1');
     $routes->get('berkas-perizinan', 'Dashboard::berkasPerizinan');
     $routes->post('berkas/(:num)/alihkan', 'Berkas::alihkan/$1');
+    $routes->post('pengingat/kirim', 'Pengingat::kirim');
+    $routes->post('pengingat/(\d+)/baca', 'Pengingat::baca/$1');
+    $routes->get('profil-saya', 'ProfilSaya::index');
+    $routes->post('profil-saya/simpan', 'ProfilSaya::simpan');
+    $routes->get('persetujuan-akun', 'Persetujuan::index');
+    $routes->post('persetujuan-akun/(\d+)/setujui', 'Persetujuan::setujui/$1');
+    $routes->post('persetujuan-akun/(\d+)/tolak', 'Persetujuan::tolak/$1');
 });
 
 $routes->group('admin', ['filter' => 'auth:admin', 'namespace' => 'App\Controllers\Admin'], function ($routes) {
@@ -45,6 +54,7 @@ $routes->group('admin', ['filter' => 'auth:admin', 'namespace' => 'App\Controlle
     $routes->get('pengguna/ubah/(:num)', 'Pengguna::ubah/$1');
     $routes->post('pengguna/perbarui/(:num)', 'Pengguna::perbarui/$1');
     $routes->post('pengguna/status/(:num)', 'Pengguna::status/$1');
+    $routes->post('pengguna/hapus/(:num)', 'Pengguna::hapus/$1');    
 
     $routes->get('kegiatan', 'Kegiatan::index');
     $routes->post('kegiatan/tambah', 'Kegiatan::tambah');
@@ -59,6 +69,13 @@ $routes->group('admin', ['filter' => 'auth:admin,front_office', 'namespace' => '
     $routes->get('format-register/kategori/ubah/(:num)', 'FormatRegister::kategoriUbah/$1');
     $routes->post('format-register/kategori/perbarui/(:num)', 'FormatRegister::kategoriPerbarui/$1');
     $routes->post('format-register/kategori/status/(:num)', 'FormatRegister::kategoriStatus/$1');
+    $routes->post('format-register/kategori/hapus/(:num)', 'FormatRegister::kategoriHapus/$1');
+    $routes->get('format-register/editor/(:num)', 'FormatRegister::editor/$1');
+    $routes->post('format-register/ajax/tambah', 'FormatRegister::ajaxTambah');
+    $routes->post('format-register/ajax/nama', 'FormatRegister::ajaxNama');
+    $routes->post('format-register/ajax/geser', 'FormatRegister::ajaxGeser');
+    $routes->post('format-register/ajax/aktif', 'FormatRegister::ajaxAktif');
+    $routes->post('format-register/ajax/hapus', 'FormatRegister::ajaxHapus');
     $routes->get('format-register/kategori/(:num)', 'FormatRegister::kolom/$1');
     $routes->get('format-register/kategori/(:num)/kolom/tambah', 'FormatRegister::kolomTambah/$1');
     $routes->post('format-register/kategori/(:num)/kolom/simpan', 'FormatRegister::kolomSimpan/$1');
