@@ -5,7 +5,7 @@ namespace App\Controllers;
 class Arsip extends BaseController
 {
     // Peran yang boleh mengisi nomor arsip (ganti di sini bila perlu)
-    private array $bolehNomor = ['back_office', 'cetak_izin'];
+    private array $bolehNomor = ['admin', 'back_office', 'cetak_izin'];
 
     public function index()
     {

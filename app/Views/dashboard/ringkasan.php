@@ -21,6 +21,21 @@ $donat = $totalStatus > 0
 
 $nilaiJenis = array_map(static fn ($r) => (int) $r['n'], $perJenis);
 $maksJenis  = max(1, $nilaiJenis ? max($nilaiJenis) : 1);
+$namaBulanPanel = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+$labelPeriode   = $rBulan > 0 ? $namaBulanPanel[$rBulan] . ' ' . $rTahun : 'Tahun ' . $rTahun;
+
+$tabAktif = $rTab;
+if ($tabAktif === 'tahap' && $peranSaya !== 'admin') {
+    $tabAktif = 'jenis';
+}
+
+$nilaiKec = array_map(static fn ($r) => (int) $r['n'], $perKecamatan);
+$maksKec  = max(1, $nilaiKec ? max($nilaiKec) : 1);
+
+$nilaiTahap = array_map(static fn ($r) => (int) $r['jumlah'], $posisi);
+$maksTahap  = max(1, $nilaiTahap ? max($nilaiTahap) : 1);
+
+$linkTab = static fn (string $tab): string => '?' . http_build_query(['rtab' => $tab, 'rtahun' => $rTahun, 'rbulan' => $rBulan]);
 ?>
 <div class="dash-satu">
     <div class="dash-atas">
@@ -80,24 +95,87 @@ $maksJenis  = max(1, $nilaiJenis ? max($nilaiJenis) : 1);
                     </div>
                 </div>
 
-                <div class="panel">
-                    <div class="panel-judul">
-                        <h3>Per jenis izin</h3>
-                        <small>Tahun <?= (int) $tahun ?></small>
-                    </div>
-                    <div class="jenis-badan">
-                        <?php if (empty($perJenis)): ?>
-                            <p class="kosong">Belum ada jenis izin aktif.</p>
+                <div class="panel panel-tab">
+                    <div class="tab-baris">
+                        <a class="tab <?= $tabAktif === 'jenis' ? 'aktif' : '' ?>" href="<?= $linkTab('jenis') ?>">Per jenis izin</a>
+                        <a class="tab <?= $tabAktif === 'kecamatan' ? 'aktif' : '' ?>" href="<?= $linkTab('kecamatan') ?>">Per kecamatan</a>
+                        <?php if ($peranSaya === 'admin'): ?>
+                            <a class="tab <?= $tabAktif === 'tahap' ? 'aktif' : '' ?>" href="<?= $linkTab('tahap') ?>">Posisi tahap</a>
                         <?php endif; ?>
-                        <?php foreach ($perJenis as $j): ?>
-                            <div class="bar-jenis">
-                                <div class="baris-atas">
-                                    <span><?= esc($j['nama']) ?></span>
-                                    <strong><?= (int) $j['n'] ?></strong>
+                    </div>
+
+                    <form class="filter-baris" method="get" action="">
+                        <input type="hidden" name="rtab" value="<?= esc($tabAktif) ?>">
+                        <input type="hidden" name="rkec" value="<?= esc($rKec) ?>">
+                        <select name="rbulan" onchange="this.form.submit()">
+                            <option value="0" <?= $rBulan === 0 ? 'selected' : '' ?>>Semua bulan</option>
+                            <?php for ($b = 1; $b <= 12; $b++): ?>
+                                <option value="<?= $b ?>" <?= $rBulan === $b ? 'selected' : '' ?>><?= esc($namaBulanPanel[$b]) ?></option>
+                            <?php endfor; ?>
+                        </select>
+                        <select name="rtahun" onchange="this.form.submit()">
+                            <?php foreach ($daftarTahun as $th): ?>
+                                <option value="<?= (int) $th ?>" <?= (int) $th === $rTahun ? 'selected' : '' ?>><?= (int) $th ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </form>
+                    <small class="periode-label"><?= esc($labelPeriode) ?></small>
+
+                    <div class="jenis-badan">
+                        <?php if ($tabAktif === 'jenis'): ?>
+                            <?php if (empty($perJenis)): ?>
+                                <p class="kosong">Belum ada jenis izin aktif.</p>
+                            <?php endif; ?>
+                            <?php foreach ($perJenis as $j): ?>
+                                <div class="bar-jenis">
+                                    <div class="baris-atas">
+                                        <span><?= esc($j['nama']) ?></span>
+                                        <strong><?= (int) $j['n'] ?></strong>
+                                    </div>
+                                    <div class="jalur"><div class="isi-bar" style="width: <?= (int) round(((int) $j['n']) / $maksJenis * 100) ?>%;"></div></div>
                                 </div>
-                                <div class="jalur"><div class="isi-bar" style="width: <?= (int) round(((int) $j['n']) / $maksJenis * 100) ?>%;"></div></div>
-                            </div>
-                        <?php endforeach; ?>
+                            <?php endforeach; ?>
+
+                            <?php elseif ($tabAktif === 'kecamatan'): ?>
+                            <?php foreach ($perKecamatan as $k): ?>
+                                <?php $isiKec = $daftarKec[$k['nama']] ?? []; ?>
+                                <details class="kec-item">
+                                    <summary>
+                                        <span class="baris-atas">
+                                            <span class="kec-nama"><?= esc($k['nama']) ?></span>
+                                            <strong><?= (int) $k['n'] ?></strong>
+                                        </span>
+                                        <span class="jalur"><span class="isi-bar" style="width: <?= (int) round(((int) $k['n']) / $maksKec * 100) ?>%;"></span></span>
+                                    </summary>
+                                    <div class="kec-isi">
+                                        <?php if (empty($isiKec)): ?>
+                                            <p class="kosong">Tidak ada berkas pada periode ini.</p>
+                                        <?php endif; ?>
+                                        <?php foreach ($isiKec as $b): ?>
+                                            <a class="kec-berkas" href="<?= site_url('berkas/' . $b['id']) ?>">
+                                                <strong><?= esc($b['nomor_register']) ?> &middot; <?= esc($b['nama_pemohon']) ?></strong>
+                                                <span><?= esc($b['nama_jenis'] ?? '-') ?></span>
+                                                <span><?= esc(date('d-m-Y', strtotime($b['tanggal_terima']))) ?> &middot; <?= esc(ucfirst((string) $b['status'])) ?></span>
+                                            </a>
+                                        <?php endforeach; ?>
+                                    </div>
+                                </details>
+                            <?php endforeach; ?>
+
+                        <?php else: ?>
+                            <?php if (empty($posisi)): ?>
+                                <p class="kosong">Tidak ada berkas yang sedang berjalan pada periode ini.</p>
+                            <?php endif; ?>
+                            <?php foreach ($posisi as $p): ?>
+                                <div class="bar-jenis">
+                                    <div class="baris-atas">
+                                        <span><?= esc($p['kegiatan']) ?></span>
+                                        <strong><?= (int) $p['jumlah'] ?></strong>
+                                    </div>
+                                    <div class="jalur"><div class="isi-bar" style="width: <?= (int) round(((int) $p['jumlah']) / $maksTahap * 100) ?>%;"></div></div>
+                                </div>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
                     </div>
                 </div>
             </div>
@@ -137,34 +215,7 @@ $maksJenis  = max(1, $nilaiJenis ? max($nilaiJenis) : 1);
                         </form>
                     <?php endif; ?>
                 </div>
-            
-                    <div class="panel">
-                    <div class="panel-judul">
-                        <h3>Posisi Berkas per Tahap</h3>
-                        <small>Yang sedang berjalan</small>
-                    </div>
-                    <div class="jenis-badan">
-                        <?php if (empty($posisi)): ?>
-                            <p class="kosong">Tidak ada berkas yang sedang berjalan.</p>
-                        <?php endif; ?>
-                        <?php
-                        $maksPosisi = 1;
-                        foreach ($posisi as $ps) {
-                            $maksPosisi = max($maksPosisi, (int) $ps['jumlah']);
-                        }
-                        ?>
-                        <?php foreach ($posisi as $ps): ?>
-                            <div class="bar-jenis">
-                                <div class="baris-atas">
-                                    <span><?= esc($ps['kegiatan']) ?></span>
-                                    <strong><?= (int) $ps['jumlah'] ?></strong>
-                                </div>
-                                <div class="jalur"><div class="isi-bar" style="width: <?= (int) round(((int) $ps['jumlah']) / $maksPosisi * 100) ?>%;"></div></div>
-                            </div>
-                        <?php endforeach; ?>
-                    </div>
-                </div>
-            
+
                 <?php else: ?>
                 <div class="panel tugas-panel">
                     <div class="panel-judul">

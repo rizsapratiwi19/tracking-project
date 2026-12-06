@@ -7,6 +7,12 @@ $namaSaya    = (string) session()->get('nama');
 
 $awal  = static fn (string $p): bool => $uri === $p || str_starts_with($uri, $p . '/');
 $aktif = static fn (bool $kondisi): string => $kondisi ? 'aktif' : '';
+
+// Halaman detail berkas yang dibuka dari menu peran Admin dianggap masih di menu peran itu
+if ($peranGet !== '' && str_starts_with($uri, 'berkas/')) {
+    $uri = 'tugas';
+}
+
 ?>
 <!DOCTYPE html>
 <html lang="id">

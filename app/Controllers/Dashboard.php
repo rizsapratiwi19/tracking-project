@@ -85,6 +85,39 @@ class Dashboard extends BaseController
         $akhirTh = $tahun . '-12-31';
         $db      = \Config\Database::connect();
 
+        // Filter panel bertab: tahun, bulan (0 = semua bulan), dan tab yang aktif
+        $rTahun = (int) ($this->request->getGet('rtahun') ?: $tahun);
+        if ($rTahun < 2000 || $rTahun > 2100) {
+            $rTahun = $tahun;
+        }
+
+        $rBulan = (int) $this->request->getGet('rbulan');
+        if ($rBulan < 0 || $rBulan > 12) {
+            $rBulan = 0;
+        }
+
+        $rTab = (string) $this->request->getGet('rtab');
+        if (! in_array($rTab, ['jenis', 'kecamatan', 'tahap'], true)) {
+            $rTab = 'jenis';
+            // Kecamatan yang diklik di tab "Per kecamatan" (kosong = belum memilih)
+            $rKec = trim((string) $this->request->getGet('rkec'));
+        }
+        // Kecamatan yang diklik di tab "Per kecamatan" (kosong = belum memilih)
+        $rKec = trim((string) $this->request->getGet('rkec'));
+
+        if ($rBulan > 0) {
+            $rAwal  = sprintf('%04d-%02d-01', $rTahun, $rBulan);
+            $rAkhir = date('Y-m-t', strtotime($rAwal));
+        } else {
+            $rAwal  = sprintf('%04d-01-01', $rTahun);
+            $rAkhir = sprintf('%04d-12-31', $rTahun);
+        }
+
+        // Pilihan tahun: dari tahun berkas tertua sampai tahun ini
+        $tglTertua   = $db->table('permohonan')->selectMin('tanggal_terima')->get()->getRow()->tanggal_terima ?? null;
+        $tahunTertua = $tglTertua ? (int) substr($tglTertua, 0, 4) : $tahun;
+        $daftarTahun = range($tahun, max(2000, min($tahunTertua, $rTahun, $tahun)), -1);
+
         $hitung = function (?string $status) use ($db, $awal, $akhir): int {
             $b = $db->table('permohonan')
                 ->where('tanggal_terima >=', $awal)
@@ -136,7 +169,7 @@ class Dashboard extends BaseController
             ->select('jenis_izin.nama, COUNT(permohonan.id) AS n')
             ->join(
                 'permohonan',
-                "permohonan.jenis_izin_id = jenis_izin.id AND permohonan.tanggal_terima >= '{$awalTh}' AND permohonan.tanggal_terima <= '{$akhirTh}' AND permohonan.status != 'dibatalkan'",
+                "permohonan.jenis_izin_id = jenis_izin.id AND permohonan.tanggal_terima >= '{$rAwal}' AND permohonan.tanggal_terima <= '{$rAkhir}' AND permohonan.status != 'dibatalkan'",
                 'left',
                 false
             )
@@ -160,23 +193,101 @@ class Dashboard extends BaseController
             'tugas'       => Notifikasi::tugas(5),
             'berjalan'    => $this->berkasBerjalan(10),
             'pegawaiTugas' => session()->get('peran') === 'admin' ? $this->pegawaiBertugas() : [],
-            'posisi'       => session()->get('peran') === 'admin' ? $this->posisiBerkas() : [],
+            'posisi'       => session()->get('peran') === 'admin' ? $this->posisiBerkas($rAwal, $rAkhir) : [],
             'pengingat'    => Notifikasi::pengingat(5),
+            'perKecamatan' => $this->perKecamatan($rAwal, $rAkhir),
+            'rKec'         => $rKec,
+            'daftarKec'    => $rTab === 'kecamatan' ? $this->berkasPerKecamatan($rAwal, $rAkhir) : [],
+            'rTahun'       => $rTahun,
+            'rBulan'       => $rBulan,
+            'rTab'         => $rTab,
+            'daftarTahun'  => $daftarTahun,
+            'namaBulan'    => $this->namaBulan,
         ]);
     }
 
-    /** Jumlah berkas yang sedang menunggu di tiap tahap (untuk dashboard admin). */
-    private function posisiBerkas(): array
+    /** Jumlah berkas yang sedang menunggu di tiap tahap (untuk dashboard admin), pada periode yang dipilih. */
+    private function posisiBerkas(string $awal, string $akhir): array
     {
         return \Config\Database::connect()->table('langkah')
             ->select('langkah.kegiatan, COUNT(DISTINCT langkah.permohonan_id) AS jumlah')
             ->join('permohonan', 'permohonan.id = langkah.permohonan_id')
             ->where('langkah.status', 'berjalan')
             ->where('permohonan.status', 'proses')
+            ->where('permohonan.tanggal_terima >=', $awal)
+            ->where('permohonan.tanggal_terima <=', $akhir)
             ->groupBy('langkah.kegiatan')
             ->orderBy('jumlah', 'DESC')
             ->get()
             ->getResultArray();
+    }
+
+        /** Menebak kecamatan dari teks lokasi. */
+    private function namaKecamatan(string $lokasi): string
+    {
+        foreach (['Singkawang Barat', 'Singkawang Tengah', 'Singkawang Selatan', 'Singkawang Timur', 'Singkawang Utara'] as $nama) {
+            if ($lokasi !== '' && stripos($lokasi, $nama) !== false) {
+                return $nama;
+            }
+        }
+
+        return 'Lainnya / tidak disebut';
+    }
+
+    /** Jumlah berkas masuk per kecamatan, dibaca dari kolom lokasi. */
+    private function perKecamatan(string $awal, string $akhir): array
+    {
+        $hitung = [
+            'Singkawang Barat'        => 0,
+            'Singkawang Tengah'       => 0,
+            'Singkawang Selatan'      => 0,
+            'Singkawang Timur'        => 0,
+            'Singkawang Utara'        => 0,
+            'Lainnya / tidak disebut' => 0,
+        ];
+
+        $rows = \Config\Database::connect()->table('permohonan')
+            ->select('lokasi')
+            ->where('tanggal_terima >=', $awal)
+            ->where('tanggal_terima <=', $akhir)
+            ->where('status !=', 'dibatalkan')
+            ->get()
+            ->getResultArray();
+
+        foreach ($rows as $r) {
+            $hitung[$this->namaKecamatan((string) ($r['lokasi'] ?? ''))]++;
+        }
+
+        $hasil = [];
+
+        foreach ($hitung as $nama => $n) {
+            $hasil[] = ['nama' => $nama, 'n' => $n];
+        }
+
+        return $hasil;
+    }
+
+    /** Daftar berkas di periode yang dipilih, dikelompokkan per kecamatan. */
+    private function berkasPerKecamatan(string $awal, string $akhir): array
+    {
+        $rows = \Config\Database::connect()->table('permohonan')
+            ->select('permohonan.id, permohonan.nomor_register, permohonan.nama_pemohon, permohonan.lokasi, permohonan.status, permohonan.tanggal_terima, jenis_izin.nama AS nama_jenis')
+            ->join('jenis_izin', 'jenis_izin.id = permohonan.jenis_izin_id', 'left')
+            ->where('permohonan.tanggal_terima >=', $awal)
+            ->where('permohonan.tanggal_terima <=', $akhir)
+            ->where('permohonan.status !=', 'dibatalkan')
+            ->orderBy('permohonan.tanggal_terima', 'DESC')
+            ->orderBy('permohonan.id', 'DESC')
+            ->get()
+            ->getResultArray();
+
+        $hasil = [];
+
+        foreach ($rows as $r) {
+            $hasil[$this->namaKecamatan((string) ($r['lokasi'] ?? ''))][] = $r;
+        }
+
+        return $hasil;
     }
 
     /** Pegawai yang masih punya tugas menunggu (untuk panel pengingat admin). */
@@ -456,7 +567,7 @@ class Dashboard extends BaseController
             'baris'          => $baris,
             'ringkasan'      => $ringkasan,
             'bisaRegister'   => in_array($peran, $this->bolehRegister, true),
-            'bisaKelola'     => ($peran === 'front_office'),
+            'bisaKelola'     => in_array($peran, ['front_office', 'admin'], true),
             'kartuTugas'     => $this->kartuTugas(),
         ]);
     }

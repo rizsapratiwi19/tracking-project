@@ -30,8 +30,8 @@
         </table>
     </div>
 
-    <div class="judul-seksi">
-        <h3>Kartu Kendali</h3>
+    <div class="judul-seksi" id="kartu-kendali">
+    <h3>Kartu Kendali</h3>
         <a class="btn kecil abu" href="<?= site_url('berkas/' . $p['id'] . '/cetak') ?>" target="_blank">Cetak Kartu Kendali</a>
     </div>
 
@@ -378,6 +378,6 @@
     <?php endif; ?>
 
     <div class="aksi-baris" style="margin-top:24px;">
-        <a class="btn abu" href="<?= site_url('tugas') ?>">Kembali</a>
+        <a class="btn abu" href="<?= site_url('tugas') . (service('request')->getGet('peran') ? '?peran=' . urlencode((string) service('request')->getGet('peran')) : '') ?>">Kembali</a>
     </div>
 <?= $this->endSection() ?>

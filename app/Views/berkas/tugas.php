@@ -16,7 +16,7 @@
     </p>
 
     <div class="tabel-geser">
-    <table>
+    <table class="tabel-berkas">
         <thead>
             <tr>
                 <th>No. Register</th>
@@ -26,25 +26,27 @@
                 <th><?= $modePeran ? 'Tahap Dikerjakan' : 'Kegiatan Sekarang' ?></th>
                 <?php if ($modePeran): ?><th>Posisi Sekarang</th><?php endif; ?>
                 <?php if (! $semua): ?><th>Status Saya</th><?php endif; ?>
-                <th></th>
             </tr>
         </thead>
         <tbody>
         <?php if (empty($daftar)): ?>
-            <tr><td class="kosong" colspan="<?= $modePeran ? 7 : ($semua ? 6 : 7) ?>">
+            <tr><td class="kosong" colspan="<?= $modePeran ? 6 : ($semua ? 5 : 6) ?>">
                 <?= $modePeran ? 'Belum ada berkas yang dikerjakan peran ini.' : 'Tidak ada tugas saat ini.' ?>
             </td></tr>
         <?php endif; ?>
         <?php foreach ($daftar as $row): ?>
-            <?php $perlu = (! $semua && ($row['status_saya'] ?? '') === 'menunggu'); ?>
-            <tr class="<?= $perlu ? 'baris-aktif' : '' ?>">
-                <td><strong><?= esc($row['nomor_register']) ?></strong></td>
-                <td><?= esc($row['nama_jenis']) ?></td>
+            <?php
+            $perlu = (! $semua && ($row['status_saya'] ?? '') === 'menunggu');
+            $tujuan = site_url('berkas/' . $row['id']) . ($modePeran ? '?peran=' . urlencode($peranFilter ?? '') : '');
+            ?>
+            <tr class="baris-klik <?= $perlu ? 'baris-aktif' : '' ?>" data-href="<?= esc($tujuan) ?>">
+                <td><a class="no-reg" href="<?= esc($tujuan) ?>"><?= esc($row['nomor_register']) ?></a></td>
+                <td class="kolom-jenis"><?= esc($row['nama_jenis']) ?></td>
                 <td><?= esc($row['nama_pemohon']) ?></td>
-                <td><?= esc(date('d-m-Y', strtotime($row['tanggal_terima']))) ?></td>
+                <td class="kolom-rapat"><?= esc(date('d-m-Y', strtotime($row['tanggal_terima']))) ?></td>
                 <td><?= esc($row['kegiatan']) ?></td>
                 <?php if ($modePeran): ?>
-                    <td>
+                    <td class="kolom-rapat">
                         <?php if ($row['status'] === 'selesai'): ?>
                             <span class="badge hijau">Selesai</span>
                         <?php else: ?>
@@ -53,7 +55,7 @@
                     </td>
                 <?php endif; ?>
                 <?php if (! $semua): ?>
-                    <td>
+                    <td class="kolom-rapat">
                         <?php if ($perlu): ?>
                             <span class="badge kuning">Perlu dikerjakan</span>
                         <?php else: ?>
@@ -61,10 +63,18 @@
                         <?php endif; ?>
                     </td>
                 <?php endif; ?>
-                <td><a class="btn kecil" href="<?= site_url('berkas/' . $row['id']) ?>">Buka</a></td>
             </tr>
         <?php endforeach; ?>
         </tbody>
     </table>
     </div>
+
+    <script>
+    document.querySelectorAll('tr.baris-klik').forEach(function (tr) {
+        tr.addEventListener('click', function (e) {
+            if (e.target.closest('a')) { return; }
+            window.location.href = tr.dataset.href;
+        });
+    });
+    </script>
 <?= $this->endSection() ?>

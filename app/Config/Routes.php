@@ -16,9 +16,13 @@ $routes->group('permohonan', ['filter' => 'auth:front_office'], function ($route
     $routes->get('/', 'Dashboard::berkasPerizinan');
     $routes->get('tambah', 'Permohonan::tambah');
     $routes->post('simpan', 'Permohonan::simpan');
+    $routes->post('batal/(:num)', 'Permohonan::batal/$1');
+});
+
+// Ubah data register: Front Office dan Admin
+$routes->group('permohonan', ['filter' => 'auth:admin,front_office'], function ($routes) {
     $routes->get('ubah/(:num)', 'Permohonan::ubah/$1');
     $routes->post('perbarui/(:num)', 'Permohonan::perbarui/$1');
-    $routes->post('batal/(:num)', 'Permohonan::batal/$1');
 });
 
 $routes->group('', ['filter' => 'auth'], function ($routes) {

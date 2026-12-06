@@ -175,10 +175,11 @@ class Berkas extends BaseController
                 ->findAll();
 
             return view('berkas/tugas', [
-                'judul'     => 'Berkas ' . ucwords(str_replace('_', ' ', $peranFilter)),
-                'daftar'    => $daftar,
-                'semua'     => true,
-                'modePeran' => true,
+                'judul'       => 'Berkas ' . ucwords(str_replace('_', ' ', $peranFilter)),
+                'daftar'      => $daftar,
+                'semua'       => true,
+                'modePeran'   => true,
+                'peranFilter' => $peranFilter,
             ]);
         }
 
