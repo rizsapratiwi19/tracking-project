@@ -1,6 +1,7 @@
 <?php
 $uri         = uri_string();
 $kegiatanGet = (string) service('request')->getGet('kegiatan');
+$peranGet    = (string) service('request')->getGet('peran');
 $peranSaya   = (string) session()->get('peran');
 $namaSaya    = (string) session()->get('nama');
 
@@ -25,37 +26,73 @@ $aktif = static fn (bool $kondisi): string => $kondisi ? 'aktif' : '';
         <nav>
             <a class="<?= $aktif($awal('dashboard')) ?>" href="<?= site_url('dashboard') ?>">Dashboard</a>
 
-            <?php if ($peranSaya === 'verifikator'): ?>
-                <a class="<?= $aktif($uri === 'tugas' && $kegiatanGet === 'Verifikasi') ?>" href="<?= site_url('tugas') . '?kegiatan=Verifikasi' ?>">Verifikasi Berkas</a>
-            <?php elseif ($peranSaya === 'kepala_dinas'): ?>
-                <a class="<?= $aktif($uri === 'tugas' && $kegiatanGet === 'Validasi') ?>" href="<?= site_url('tugas') . '?kegiatan=Validasi' ?>">Validasi Berkas</a>
-            <?php elseif ($peranSaya !== 'admin'): ?>
-                <a class="<?= $aktif($awal('tugas')) ?>" href="<?= site_url('tugas') ?>">Tugas Saya</a>
-            <?php endif; ?>
-
-            <div class="grup">Perizinan</div>
-            <a class="<?= $aktif($awal('berkas-perizinan') || $awal('permohonan')) ?>" href="<?= site_url('berkas-perizinan') ?>">Berkas Perizinan</a>
-
-            <?php if ($peranSaya === 'front_office'): ?>
-                <div class="grup">Register</div>
-                <a class="<?= $aktif($awal('admin/format-register')) ?>" href="<?= site_url('admin/format-register') ?>">Format Register</a>
-            <?php endif; ?>
-
-            <?php if ($peranSaya === 'back_office'): ?>
-                <div class="grup">Surat</div>
-                <a class="<?= $aktif($awal('admin/anggota-tim')) ?>" href="<?= site_url('admin/anggota-tim') ?>">Anggota Tim Surat Tugas</a>
-                <a class="<?= $aktif($awal('admin/format-ba')) ?>" href="<?= site_url('admin/format-ba') ?>">Format Berita Acara</a>
-            <?php endif; ?>
             <?php if ($peranSaya === 'admin'): ?>
-                <div class="grup">Master Data</div>
-                <a class="<?= $aktif($awal('admin/jenis-izin')) ?>" href="<?= site_url('admin/jenis-izin') ?>">Jenis Izin</a>
-                <a class="<?= $aktif($awal('admin/pengguna')) ?>" href="<?= site_url('admin/pengguna') ?>">Pengguna</a>
-                <a class="<?= $aktif($awal('admin/format-register')) ?>" href="<?= site_url('admin/format-register') ?>">Format Register</a>
-                <a class="<?= $aktif($awal('admin/kegiatan')) ?>" href="<?= site_url('admin/kegiatan') ?>">Kegiatan</a>
-                <a class="<?= $aktif($awal('admin/anggota-tim')) ?>" href="<?= site_url('admin/anggota-tim') ?>">Anggota Tim Surat Tugas</a>
-                <a class="<?= $aktif($awal('admin/format-ba')) ?>" href="<?= site_url('admin/format-ba') ?>">Format Berita Acara</a>
+                <a class="<?= $aktif($awal('berkas-perizinan') || $awal('permohonan')) ?>" href="<?= site_url('berkas-perizinan') ?>">Berkas Perizinan</a>
+
+                <details class="lipat" <?= ($uri === 'tugas' && $peranGet === 'front_office') || $awal('admin/format-register') ? 'open' : '' ?>>
+                    <summary class="grup">Front Office</summary>
+                    <a class="<?= $aktif($uri === 'tugas' && $peranGet === 'front_office') ?>" href="<?= site_url('tugas') . '?peran=front_office' ?>">Berkas</a>
+                    <a class="<?= $aktif($awal('admin/format-register')) ?>" href="<?= site_url('admin/format-register') ?>">Format Register</a>
+                </details>
+
+                <details class="lipat" <?= ($uri === 'tugas' && $peranGet === 'verifikator') ? 'open' : '' ?>>
+                    <summary class="grup">Verifikator</summary>
+                    <a class="<?= $aktif($uri === 'tugas' && $peranGet === 'verifikator') ?>" href="<?= site_url('tugas') . '?peran=verifikator' ?>">Berkas</a>
+                </details>
+
+                <details class="lipat" <?= ($uri === 'tugas' && $peranGet === 'back_office') || $awal('admin/anggota-tim') || $awal('admin/format-ba') ? 'open' : '' ?>>
+                    <summary class="grup">Back Office</summary>
+                    <a class="<?= $aktif($uri === 'tugas' && $peranGet === 'back_office') ?>" href="<?= site_url('tugas') . '?peran=back_office' ?>">Berkas</a>
+                    <a class="<?= $aktif($awal('admin/anggota-tim')) ?>" href="<?= site_url('admin/anggota-tim') ?>">Anggota Tim Surat Tugas</a>
+                    <a class="<?= $aktif($awal('admin/format-ba')) ?>" href="<?= site_url('admin/format-ba') ?>">Format Berita Acara</a>
+                </details>
+
+                <details class="lipat" <?= ($uri === 'tugas' && $peranGet === 'tim_teknis') ? 'open' : '' ?>>
+                    <summary class="grup">Tim Teknis</summary>
+                    <a class="<?= $aktif($uri === 'tugas' && $peranGet === 'tim_teknis') ?>" href="<?= site_url('tugas') . '?peran=tim_teknis' ?>">Berkas</a>
+                </details>
+
+                <details class="lipat" <?= ($uri === 'tugas' && $peranGet === 'cetak_izin') ? 'open' : '' ?>>
+                    <summary class="grup">Cetak Izin</summary>
+                    <a class="<?= $aktif($uri === 'tugas' && $peranGet === 'cetak_izin') ?>" href="<?= site_url('tugas') . '?peran=cetak_izin' ?>">Berkas</a>
+                </details>
+
+                <details class="lipat" <?= ($uri === 'tugas' && $peranGet === 'kepala_dinas') ? 'open' : '' ?>>
+                    <summary class="grup">Kepala Dinas</summary>
+                    <a class="<?= $aktif($uri === 'tugas' && $peranGet === 'kepala_dinas') ?>" href="<?= site_url('tugas') . '?peran=kepala_dinas' ?>">Berkas</a>
+                </details>
+
                 <?php $jmlMenunggu = (int) \Config\Database::connect()->table('pengguna')->where('status_akun', 'menunggu')->countAllResults(); ?>
-                <a href="<?= site_url('persetujuan-akun') ?>" class="<?= $awal('persetujuan-akun') ? 'aktif' : '' ?>">Persetujuan Akun<?php if ($jmlMenunggu > 0): ?> <span class="badge-menu"><?= $jmlMenunggu ?></span><?php endif; ?></a>
+                <details class="lipat" <?= $awal('admin/jenis-izin') || $awal('admin/pengguna') || $awal('admin/kegiatan') || $awal('persetujuan-akun') ? 'open' : '' ?>>
+                    <summary class="grup">Master Data<?php if ($jmlMenunggu > 0): ?> <span class="badge-menu"><?= $jmlMenunggu ?></span><?php endif; ?></summary>
+                    <a class="<?= $aktif($awal('admin/jenis-izin')) ?>" href="<?= site_url('admin/jenis-izin') ?>">Jenis Izin</a>
+                    <a class="<?= $aktif($awal('admin/pengguna')) ?>" href="<?= site_url('admin/pengguna') ?>">Pengguna</a>
+                    <a class="<?= $aktif($awal('admin/kegiatan')) ?>" href="<?= site_url('admin/kegiatan') ?>">Kegiatan</a>
+                    <a class="<?= $aktif($awal('persetujuan-akun')) ?>" href="<?= site_url('persetujuan-akun') ?>">Persetujuan Akun<?php if ($jmlMenunggu > 0): ?> <span class="badge-menu"><?= $jmlMenunggu ?></span><?php endif; ?></a>
+                </details>
+
+            <?php else: ?>
+                <?php if ($peranSaya === 'verifikator'): ?>
+                    <a class="<?= $aktif($uri === 'tugas' && $kegiatanGet === 'Verifikasi') ?>" href="<?= site_url('tugas') . '?kegiatan=Verifikasi' ?>">Verifikasi Berkas</a>
+                <?php elseif ($peranSaya === 'kepala_dinas'): ?>
+                    <a class="<?= $aktif($uri === 'tugas' && $kegiatanGet === 'Validasi') ?>" href="<?= site_url('tugas') . '?kegiatan=Validasi' ?>">Validasi Berkas</a>
+                <?php else: ?>
+                    <a class="<?= $aktif($awal('tugas')) ?>" href="<?= site_url('tugas') ?>">Tugas Saya</a>
+                <?php endif; ?>
+
+                <div class="grup">Perizinan</div>
+                <a class="<?= $aktif($awal('berkas-perizinan') || $awal('permohonan')) ?>" href="<?= site_url('berkas-perizinan') ?>">Berkas Perizinan</a>
+
+                <?php if ($peranSaya === 'front_office'): ?>
+                    <div class="grup">Register</div>
+                    <a class="<?= $aktif($awal('admin/format-register')) ?>" href="<?= site_url('admin/format-register') ?>">Format Register</a>
+                <?php endif; ?>
+
+                <?php if ($peranSaya === 'back_office'): ?>
+                    <div class="grup">Surat</div>
+                    <a class="<?= $aktif($awal('admin/anggota-tim')) ?>" href="<?= site_url('admin/anggota-tim') ?>">Anggota Tim Surat Tugas</a>
+                    <a class="<?= $aktif($awal('admin/format-ba')) ?>" href="<?= site_url('admin/format-ba') ?>">Format Berita Acara</a>
+                <?php endif; ?>
             <?php endif; ?>
         </nav>
         
@@ -75,6 +112,37 @@ $aktif = static fn (bool $kondisi): string => $kondisi ? 'aktif' : '';
                 <a class="keluar" href="<?= site_url('logout') ?>">Keluar</a>
             </div>
     </aside>
+
+    <script>
+    (function () {
+        var nav = document.querySelector('.sidebar nav');
+
+        if (! nav) { return; }
+
+        var kunci = 'sidebarGulir';
+
+        try {
+            var simpan = sessionStorage.getItem(kunci);
+
+            if (simpan !== null) {
+                nav.scrollTop = parseInt(simpan, 10) || 0;
+            } else {
+                // Kunjungan pertama: gulir ke menu yang sedang aktif
+                var aktif = nav.querySelector('a.aktif');
+
+                if (aktif) {
+                    nav.scrollTop += aktif.getBoundingClientRect().top
+                        - nav.getBoundingClientRect().top
+                        - nav.clientHeight / 2;
+                }
+            }
+        } catch (e) {}
+
+        nav.addEventListener('scroll', function () {
+            try { sessionStorage.setItem(kunci, nav.scrollTop); } catch (e) {}
+        }, { passive: true });
+    })();
+    </script>
 
     <main class="isi">
         <?= $this->renderSection('content') ?>

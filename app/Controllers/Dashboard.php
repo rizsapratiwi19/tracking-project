@@ -160,8 +160,23 @@ class Dashboard extends BaseController
             'tugas'       => Notifikasi::tugas(5),
             'berjalan'    => $this->berkasBerjalan(10),
             'pegawaiTugas' => session()->get('peran') === 'admin' ? $this->pegawaiBertugas() : [],
+            'posisi'       => session()->get('peran') === 'admin' ? $this->posisiBerkas() : [],
             'pengingat'    => Notifikasi::pengingat(5),
         ]);
+    }
+
+    /** Jumlah berkas yang sedang menunggu di tiap tahap (untuk dashboard admin). */
+    private function posisiBerkas(): array
+    {
+        return \Config\Database::connect()->table('langkah')
+            ->select('langkah.kegiatan, COUNT(DISTINCT langkah.permohonan_id) AS jumlah')
+            ->join('permohonan', 'permohonan.id = langkah.permohonan_id')
+            ->where('langkah.status', 'berjalan')
+            ->where('permohonan.status', 'proses')
+            ->groupBy('langkah.kegiatan')
+            ->orderBy('jumlah', 'DESC')
+            ->get()
+            ->getResultArray();
     }
 
     /** Pegawai yang masih punya tugas menunggu (untuk panel pengingat admin). */

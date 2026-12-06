@@ -204,7 +204,7 @@
         </div>
     <?php endif; ?>
 
-    <?php if (session()->get('peran') === 'kepala_dinas' && $berjalan && $berjalan['kegiatan'] === 'Validasi' && $anggota && $p['status'] === 'proses'): ?>
+    <?php if (in_array(session()->get('peran'), ['kepala_dinas', 'admin'], true) && $berjalan && $berjalan['kegiatan'] === 'Validasi' && $anggota && $p['status'] === 'proses'): ?>
         <div style="background:#fff;border:1px solid #e6dccd;border-radius:12px;padding:18px;margin-bottom:18px;">
             <h3 style="margin:0 0 6px;font-size:16px;">Validasi Berkas</h3>
             <p style="margin:0 0 12px;color:#7a6f62;font-size:13px;">
@@ -354,7 +354,7 @@
             <?php endif; ?>
         </div>
     <?php endif; ?>
-
+    
     <?php if (! empty($perubahan)): ?>
         <h3>Riwayat perubahan</h3>
         <div class="tabel-geser">
@@ -367,7 +367,7 @@
                 <tr>
                     <td><?= esc(date('d-m-Y H:i', strtotime($r['created_at']))) ?></td>
                     <td><?= esc($r['nama_pengguna'] ?? '-') ?></td>
-                    <?php $labelAksi = ['batal' => 'Pembatalan', 'alihkan' => 'Pengalihan bagian']; ?>
+                    <?php $labelAksi = ['batal' => 'Pembatalan', 'alihkan' => 'Pengalihan bagian', 'koreksi' => 'Koreksi Admin']; ?>
                     <td><?= esc($labelAksi[$r['aksi']] ?? 'Perubahan data') ?></td>
                     <td><?= nl2br(esc((string) $r['keterangan'])) ?></td>
                 </tr>

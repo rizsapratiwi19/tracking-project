@@ -15,7 +15,12 @@ use CodeIgniter\Exceptions\PageNotFoundException;
 class Berkas extends BaseController
 {
     // Peran yang boleh mengalihkan bagian milik pegawai lain (selain pemilik bagian itu sendiri)
-    private array $bolehAlihkanSemua = ['kepala_dinas'];
+    private array $bolehAlihkanSemua = ['kepala_dinas', 'admin'];
+
+    private function adalahAdmin(): bool
+    {
+        return (string) session()->get('peran') === 'admin';
+    }
     private function ambil(int $id): array
     {
         $row = (new PermohonanModel())
@@ -111,6 +116,11 @@ class Berkas extends BaseController
             return [null, 'Langkah berkas sudah berubah. Silakan periksa kembali.'];
         }
 
+        // Admin boleh meneruskan atau menyelesaikan langkah mana pun
+        if ($this->adalahAdmin()) {
+            return [$berjalan, null];
+        }
+        
         $anggota = false;
         foreach ($this->penugasanLangkah((int) $berjalan['id']) as $t) {
             if ((int) $t['pengguna_id'] === $saya) {
@@ -130,43 +140,77 @@ class Berkas extends BaseController
 
     public function tugas()
     {
-        $peran = session()->get('peran');
-
-        if ($peran === 'admin') {
-            return redirect()->to('/dashboard');
-        }
-
-        $saya   = (int) session()->get('user_id');
-        $filter = trim((string) $this->request->getGet('kegiatan'));
+        $peran       = (string) session()->get('peran');
+        $semua       = ($peran === 'admin');
+        $saya        = (int) session()->get('user_id');
+        $filter      = trim((string) $this->request->getGet('kegiatan'));
+        $peranFilter = trim((string) $this->request->getGet('peran'));
 
         $judulKhusus = [
             'Verifikasi' => 'Verifikasi Berkas',
             'Validasi'   => 'Validasi Berkas',
         ];
 
+        // Admin + pilihan peran: semua berkas yang pernah dikerjakan peran itu, selesai atau belum
+        if ($semua && $peranFilter !== '') {
+            $db = \Config\Database::connect();
+            $pa = $db->escape($peranFilter);
+
+            $dikerjakan = "FROM langkah l JOIN penugasan pg ON pg.langkah_id = l.id "
+                . "JOIN pengguna pn ON pn.id = pg.pengguna_id "
+                . "WHERE l.permohonan_id = permohonan.id AND pn.peran = {$pa}";
+
+            $daftar = (new PermohonanModel())
+                ->select(
+                    "permohonan.*, jenis_izin.nama AS nama_jenis, "
+                    . "(SELECT l.kegiatan {$dikerjakan} ORDER BY l.urutan DESC LIMIT 1) AS kegiatan, "
+                    . "(SELECT l2.kegiatan FROM langkah l2 WHERE l2.permohonan_id = permohonan.id AND l2.status = 'berjalan' LIMIT 1) AS kegiatan_sekarang",
+                    false
+                )
+                ->join('jenis_izin', 'jenis_izin.id = permohonan.jenis_izin_id')
+                ->where("EXISTS (SELECT 1 {$dikerjakan})", null, false)
+                ->where('permohonan.status !=', 'dibatalkan')
+                ->orderBy('permohonan.tanggal_terima', 'DESC')
+                ->orderBy('permohonan.id', 'DESC')
+                ->findAll();
+
+            return view('berkas/tugas', [
+                'judul'     => 'Berkas ' . ucwords(str_replace('_', ' ', $peranFilter)),
+                'daftar'    => $daftar,
+                'semua'     => true,
+                'modePeran' => true,
+            ]);
+        }
+
         $query = (new PermohonanModel())
-            ->select('permohonan.*, jenis_izin.nama AS nama_jenis, langkah.kegiatan, penugasan.status AS status_saya')
             ->join('jenis_izin', 'jenis_izin.id = permohonan.jenis_izin_id')
             ->join('langkah', 'langkah.permohonan_id = permohonan.id')
-            ->join('penugasan', 'penugasan.langkah_id = langkah.id')
             ->where('langkah.status', 'berjalan')
-            ->where('permohonan.status', 'proses')
-            ->where('penugasan.pengguna_id', $saya);
+            ->where('permohonan.status', 'proses');
+
+        if ($semua) {
+            $query->select('permohonan.*, jenis_izin.nama AS nama_jenis, langkah.kegiatan');
+        } else {
+            $query->select('permohonan.*, jenis_izin.nama AS nama_jenis, langkah.kegiatan, penugasan.status AS status_saya')
+                ->join('penugasan', 'penugasan.langkah_id = langkah.id')
+                ->where('penugasan.pengguna_id', $saya)
+                ->orderBy('penugasan.status', 'ASC');
+        }
 
         if ($filter !== '') {
             $query->where('langkah.kegiatan', $filter);
         }
 
         $daftar = $query
-            ->orderBy('penugasan.status', 'ASC')
             ->orderBy('permohonan.tanggal_terima', 'ASC')
             ->orderBy('permohonan.id', 'ASC')
             ->findAll();
 
         return view('berkas/tugas', [
-            'judul'  => $judulKhusus[$filter] ?? 'Tugas Saya',
-            'daftar' => $daftar,
-            'semua'  => false,
+            'judul'     => $judulKhusus[$filter] ?? ($semua ? 'Semua Tugas' : 'Tugas Saya'),
+            'daftar'    => $daftar,
+            'semua'     => $semua,
+            'modePeran' => false,
         ]);
     }
 
@@ -217,6 +261,20 @@ class Berkas extends BaseController
             }
         }
 
+        // Admin dianggap ikut di langkah ini supaya semua tombol tindakan tampil
+        if ($peran === 'admin' && $berjalan && $p['status'] === 'proses') {
+            $anggota      = true;
+            $semuaSelesai = true;
+            $menungguLain = [];
+
+            foreach ($berjalan['penugasan'] as $t) {
+                if ($t['status'] === 'menunggu') {
+                    $bagianSaya = $t;
+                    break;
+                }
+            }
+        }
+        
         // Usulan kegiatan dan peran berikutnya, dari daftar tahapan jenis izin ini
         $defaultKegiatan = '';
         $defaultPeran    = '';
@@ -335,6 +393,20 @@ class Berkas extends BaseController
             return $balik->with('error', 'Langkah berkas sudah berubah. Silakan periksa kembali.');
         }
 
+        // Admin menandai semua bagian yang masih menunggu di langkah ini sebagai selesai
+        if ($this->adalahAdmin()) {
+            \Config\Database::connect()->table('penugasan')
+                ->where('langkah_id', $berjalan['id'])
+                ->where('status', 'menunggu')
+                ->update([
+                    'status'       => 'selesai',
+                    'catatan'      => trim((string) $this->request->getPost('catatan')) ?: null,
+                    'selesai_pada' => date('Y-m-d H:i:s'),
+                ]);
+
+            return $balik->with('sukses', 'Bagian pada langkah ini ditandai selesai oleh Admin.');
+        }
+        
         $model     = new PenugasanModel();
         $penugasan = $model
             ->where('langkah_id', $berjalan['id'])
@@ -546,8 +618,9 @@ class Berkas extends BaseController
         $p     = $this->ambil((int) $id);
         $balik = redirect()->to('/berkas/' . $p['id']);
         $saya  = (int) session()->get('user_id');
+        $admin = $this->adalahAdmin();
 
-        if (session()->get('peran') !== 'kepala_dinas') {
+        if (! in_array((string) session()->get('peran'), ['kepala_dinas', 'admin'], true)) {
             return $balik->with('error', 'Validasi hanya dapat dilakukan oleh Kepala Dinas.');
         }
 
@@ -569,17 +642,21 @@ class Berkas extends BaseController
         }
 
         $modelTugas = new PenugasanModel();
-        $penugasan  = $modelTugas
-            ->where('langkah_id', $berjalan['id'])
-            ->where('pengguna_id', $saya)
-            ->first();
+        $penugasan  = null;
 
-        if (! $penugasan) {
-            return $balik->with('error', 'Anda tidak ditugaskan pada langkah ini.');
-        }
+        if (! $admin) {
+            $penugasan = $modelTugas
+                ->where('langkah_id', $berjalan['id'])
+                ->where('pengguna_id', $saya)
+                ->first();
 
-        if ($penugasan['status'] === 'selesai') {
-            return $balik->with('error', 'Bagian Anda sudah selesai.');
+            if (! $penugasan) {
+                return $balik->with('error', 'Anda tidak ditugaskan pada langkah ini.');
+            }
+
+            if ($penugasan['status'] === 'selesai') {
+                return $balik->with('error', 'Bagian Anda sudah selesai.');
+            }
         }
 
         $hasil   = (string) $this->request->getPost('hasil');
@@ -615,16 +692,29 @@ class Berkas extends BaseController
             }
         }
 
+        $catatanSimpan = $hasil === 'kembali'
+            ? 'Dikembalikan: ' . $catatan
+            : ($catatan !== '' ? $catatan : null);
+
         $db = \Config\Database::connect();
         $db->transStart();
 
-        $modelTugas->update($penugasan['id'], [
-            'status'       => 'selesai',
-            'catatan'      => $hasil === 'kembali'
-                ? 'Dikembalikan: ' . $catatan
-                : ($catatan !== '' ? $catatan : null),
-            'selesai_pada' => date('Y-m-d H:i:s'),
-        ]);
+        if ($admin) {
+            $db->table('penugasan')
+                ->where('langkah_id', $berjalan['id'])
+                ->where('status', 'menunggu')
+                ->update([
+                    'status'       => 'selesai',
+                    'catatan'      => $catatanSimpan,
+                    'selesai_pada' => date('Y-m-d H:i:s'),
+                ]);
+        } else {
+            $modelTugas->update($penugasan['id'], [
+                'status'       => 'selesai',
+                'catatan'      => $catatanSimpan,
+                'selesai_pada' => date('Y-m-d H:i:s'),
+            ]);
+        }
 
         (new LangkahModel())->update($berjalan['id'], [
             'status'       => 'selesai',

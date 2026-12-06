@@ -960,3 +960,41 @@ img.akun-bulat { object-fit: cover; }
 .ba-alat .btn{width:auto}
 .ba-bantu{background:#fffcf8;border:1px dashed #eadccd;border-radius:10px;padding:10px 14px;margin:8px 0 14px;font-size:13px;color:#5c4636}
 .ba-bantu code{background:#f3e6d8;padding:1px 5px;border-radius:4px}
+
+/* Sidebar: judul dan akun tetap, hanya daftar menu yang bisa digulir */
+.sidebar { display: flex; flex-direction: column; overflow: hidden; }
+.sidebar .brand,
+.sidebar .akun-bawah { flex: 0 0 auto; }
+.sidebar nav {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, .35) transparent;
+}
+
+/* Sidebar admin: judul kelompok bisa dilipat */
+.sidebar details.lipat > summary {
+    list-style: none;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-radius: 8px;
+    transition: background .2s;
+}
+.sidebar details.lipat > summary::-webkit-details-marker { display: none; }
+.sidebar details.lipat > summary::after {
+    content: '';
+    width: 7px;
+    height: 7px;
+    margin-right: 6px;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: rotate(-45deg);
+    transition: transform .2s;
+    opacity: .7;
+}
+.sidebar details.lipat[open] > summary::after { transform: rotate(45deg); }
+.sidebar details.lipat > summary:hover { background: rgba(255, 255, 255, .14); }
+.sidebar details.lipat[open] > summary { background: rgba(255, 255, 255, .10); }

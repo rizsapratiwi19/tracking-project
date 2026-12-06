@@ -137,7 +137,35 @@ $maksJenis  = max(1, $nilaiJenis ? max($nilaiJenis) : 1);
                         </form>
                     <?php endif; ?>
                 </div>
-            <?php else: ?>
+            
+                    <div class="panel">
+                    <div class="panel-judul">
+                        <h3>Posisi Berkas per Tahap</h3>
+                        <small>Yang sedang berjalan</small>
+                    </div>
+                    <div class="jenis-badan">
+                        <?php if (empty($posisi)): ?>
+                            <p class="kosong">Tidak ada berkas yang sedang berjalan.</p>
+                        <?php endif; ?>
+                        <?php
+                        $maksPosisi = 1;
+                        foreach ($posisi as $ps) {
+                            $maksPosisi = max($maksPosisi, (int) $ps['jumlah']);
+                        }
+                        ?>
+                        <?php foreach ($posisi as $ps): ?>
+                            <div class="bar-jenis">
+                                <div class="baris-atas">
+                                    <span><?= esc($ps['kegiatan']) ?></span>
+                                    <strong><?= (int) $ps['jumlah'] ?></strong>
+                                </div>
+                                <div class="jalur"><div class="isi-bar" style="width: <?= (int) round(((int) $ps['jumlah']) / $maksPosisi * 100) ?>%;"></div></div>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+            
+                <?php else: ?>
                 <div class="panel tugas-panel">
                     <div class="panel-judul">
                         <h3>Tugas Saya</h3>
