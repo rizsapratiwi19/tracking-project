@@ -916,3 +916,47 @@ img.akun-bulat { object-fit: cover; }
 .fr-proses.aktif{background:#d9bfa8;border-color:#d9bfa8}
 .fr-proses.aktif .fr-proses-judul{color:#3f2e22}
 .fr-proses.aktif .fr-proses-ket{color:#6b5442}
+
+/* ===== Surat Tugas ===== */
+.st-panel h3{margin:24px 0 10px;font-size:15px;font-weight:600;color:#6b4a33}
+.st-panel h3:first-child{margin-top:0}
+.st-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 18px}
+.st-anggota{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
+.st-baris{display:grid;grid-template-columns:minmax(0,1fr) 190px auto;gap:8px;align-items:center;padding:10px 12px;background:#fbf5ee;border:1px solid #eadfd2;border-radius:12px}
+.st-baris select{width:100%}
+.st-jabatan{grid-column:1 / -1;font-size:12px;color:#8d7767;min-height:1em}
+.st-aksi{display:flex;gap:4px}
+.st-mini{width:30px;height:30px;border:1px solid #e0cdb9;background:#fffcf8;color:#8d7160;border-radius:8px;cursor:pointer;font-size:14px;line-height:1}
+.st-mini:hover{background:#f3e6d8}
+.st-panel textarea{width:100%}
+@media (max-width:720px){.st-baris{grid-template-columns:1fr}}
+
+.st-aksi-tabel{display:flex;gap:8px;justify-content:flex-end;align-items:center}
+.st-aksi-tabel form{margin:0}
+.st-aksi-tabel .btn{width:auto;white-space:nowrap}
+
+.st-manual{grid-column:1 / -1;display:none;grid-template-columns:1.2fr 200px 1.4fr;gap:8px}
+.st-manual.tampil{display:grid}
+.st-manual input{width:100%}
+@media (max-width:720px){.st-manual{grid-template-columns:1fr}}
+
+.ba-baris{display:grid;grid-template-columns:140px 1fr auto;gap:8px;align-items:start;border:1px solid #eadccd;background:#fffcf8;border-radius:10px;padding:10px;margin-bottom:8px}
+.ba-baris .ba-isi{display:grid;gap:6px}
+.ba-baris input,.ba-baris textarea,.ba-baris select{width:100%}
+.ba-baris .ba-f-satuan,.ba-baris .ba-f-opsi,.ba-baris .ba-f-teks{display:none}
+.ba-baris[data-tipe="isian"] .ba-f-satuan{display:block}
+.ba-baris[data-tipe="pilihan"] .ba-f-opsi{display:block}
+.ba-baris[data-tipe="teks"] .ba-f-teks{display:block}
+.ba-baris[data-tipe="teks"] .ba-f-label{display:none}
+.ba-salin{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ba-salin select{min-width:240px}
+@media (max-width:720px){.ba-baris{grid-template-columns:1fr}}
+
+.ba-sub{margin:18px 0 6px;font-size:14px;color:#a8785a;font-weight:600}
+.ba-teks{margin:6px 0 12px;padding:10px 12px;background:#fffcf8;border:1px dashed #eadccd;border-radius:8px;font-size:13px;color:#5c4636}
+
+.ba-isi-edit{width:100%;min-height:380px;font-family:Consolas,"Courier New",monospace;font-size:13px;line-height:1.5}
+.ba-alat{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px}
+.ba-alat .btn{width:auto}
+.ba-bantu{background:#fffcf8;border:1px dashed #eadccd;border-radius:10px;padding:10px 14px;margin:8px 0 14px;font-size:13px;color:#5c4636}
+.ba-bantu code{background:#f3e6d8;padding:1px 5px;border-radius:4px}

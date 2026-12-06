@@ -77,6 +77,162 @@
     </table>
     </div>
 
+    <?php
+    $peranDok = (string) session()->get('peran');
+    $bolehDok = in_array($peranDok, ['back_office', 'tim_teknis', 'admin'], true);
+
+    if ($bolehDok):
+        $dbDok       = db_connect();
+        $kelolaST    = in_array($peranDok, ['back_office', 'admin'], true);   // buat/ubah/hapus surat tugas, buat berita acara
+        $isiBA       = in_array($peranDok, ['tim_teknis', 'admin'], true);    // isi nomor dan hasil pemeriksaan
+        $daftarSurat = $dbDok->table('surat_tugas')->where('permohonan_id', $p['id'])->orderBy('id', 'DESC')->get()->getResultArray();
+        $daftarBA    = $dbDok->table('berita_acara')->where('permohonan_id', $p['id'])->orderBy('id', 'DESC')->get()->getResultArray();
+        $adaFormatBA = $dbDok->table('format_ba')->where('jenis_izin_id', $p['jenis_izin_id'])->countAllResults() > 0;
+    ?>
+        <div class="panel" style="margin-top:24px;">
+            <h3>Surat Tugas</h3>
+
+            <?php if (empty($daftarSurat)): ?>
+                <p style="color:#8d7767;margin:0 0 10px;">
+                    <?= $kelolaST ? 'Belum ada surat tugas untuk berkas ini.' : 'Menunggu Back Office membuat surat tugas.' ?>
+                </p>
+            <?php else: ?>
+                <div class="tabel-geser">
+                <table>
+                    <thead>
+                        <tr><th>Nomor</th><th>Tanggal</th><th>Tujuan</th><th></th></tr>
+                    </thead>
+                    <tbody>
+                    <?php foreach ($daftarSurat as $st): ?>
+                        <tr>
+                            <td><strong><?= esc($st['nomor']) ?></strong></td>
+                            <td><?= esc(date('d-m-Y', strtotime($st['tanggal_ditetapkan']))) ?></td>
+                            <td><?= esc($st['tempat_tujuan']) ?></td>
+                            <td class="kolom-aksi">
+                                <div class="st-aksi-tabel">
+                                    <a class="btn kecil" href="<?= site_url('surat-tugas/' . $st['id'] . '/cetak') ?>" target="_blank">Cetak</a>
+                                    <a class="btn kecil abu" href="<?= site_url('surat-tugas/' . $st['id'] . '/unduh') ?>">Unduh Word</a>
+                                    <?php if ($kelolaST): ?>
+                                        <a class="btn kecil abu" href="<?= site_url('surat-tugas/' . $st['id'] . '/ubah') ?>">Ubah</a>
+                                        <form action="<?= site_url('surat-tugas/' . $st['id'] . '/hapus') ?>" method="post"
+                                              data-konfirmasi="<?= esc('Hapus surat tugas ' . $st['nomor'] . '?') ?>">
+                                            <?= csrf_field() ?>
+                                            <button class="btn kecil merah" type="submit">Hapus</button>
+                                        </form>
+                                    <?php endif; ?>
+                                </div>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+                </div>
+            <?php endif; ?>
+
+            <?php if ($kelolaST): ?>
+                <p style="margin-top:14px;">
+                    <a class="btn" href="<?= site_url('berkas/' . $p['id'] . '/surat-tugas/baru') ?>">+ Buat Surat Tugas</a>
+                </p>
+            <?php endif; ?>
+        </div>
+
+        <div class="panel">
+            <h3>Berita Acara</h3>
+
+            <?php if ($daftarBA): ?>
+                <div class="tabel-geser">
+                    <table class="tabel-pegawai">
+                        <thead>
+                            <tr><th>Nomor</th><th>Tanggal</th><th class="kolom-aksi">Aksi</th></tr>
+                        </thead>
+                        <tbody>
+                        <?php foreach ($daftarBA as $b): ?>
+                            <tr>
+                                <td><?= esc($b['nomor']) ?></td>
+                                <td><?= $b['tanggal'] ? esc(date('d-m-Y', strtotime($b['tanggal']))) : '-' ?></td>
+                                <td class="kolom-aksi">
+                                    <div class="st-aksi-tabel">
+                                        <a class="btn kecil" href="<?= site_url('berita-acara/' . $b['id'] . '/cetak') ?>" target="_blank">Cetak</a>
+                                        <a class="btn kecil abu" href="<?= site_url('berita-acara/' . $b['id'] . '/unduh') ?>">Unduh Word</a>
+                                        <a class="btn kecil" href="<?= site_url('berita-acara/' . $b['id'] . '/ubah') ?>"><?= $isiBA ? 'Isi Nomor &amp; Hasil Pemeriksaan' : 'Ubah' ?></a>
+                                        <?php if ($kelolaST): ?>
+                                            <form action="<?= site_url('berita-acara/' . $b['id'] . '/hapus') ?>" method="post"
+                                                data-konfirmasi="Hapus berita acara <?= esc($b['nomor'], 'attr') ?>?">
+                                                <?= csrf_field() ?>
+                                                <button type="submit" class="btn kecil merah">Hapus</button>
+                                            </form>
+                                        <?php endif; ?>
+                                    </div>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            <?php else: ?>
+                <p style="color:#8d7767;margin:0 0 10px;">
+                    <?= $kelolaST ? 'Belum ada berita acara untuk berkas ini.' : 'Menunggu Back Office menyiapkan berita acara.' ?>
+                </p>
+            <?php endif; ?>
+
+            <?php if ($kelolaST && $adaFormatBA): ?>
+                <p><a class="btn kecil" href="<?= site_url('berkas/' . $p['id'] . '/berita-acara/baru') ?>">+ Buat Berita Acara</a></p>
+            <?php elseif (! $adaFormatBA): ?>
+                <p style="color:#8d7767;margin:0;">Format berita acara untuk jenis izin ini belum tersedia.</p>
+            <?php endif; ?>
+        </div>
+    <?php endif; ?>
+
+    <?php if (! in_array((string) session()->get('peran'), ['back_office', 'tim_teknis', 'admin'], true)): ?>
+        <?php
+        $dbKel = db_connect();
+        $jmlST = $dbKel->table('surat_tugas')->where('permohonan_id', $p['id'])->countAllResults();
+        $jmlBA = $dbKel->table('berita_acara')->where('permohonan_id', $p['id'])->countAllResults();
+        ?>
+        <div class="panel">
+            <h3>Kelengkapan Pemeriksaan</h3>
+            <div class="chip-baris">
+                <span class="chip">
+                    <small>Surat Tugas</small>
+                    <strong><?= $jmlST > 0 ? 'Sudah dibuat (' . $jmlST . ')' : 'Belum dibuat' ?></strong>
+                </span>
+                <span class="chip">
+                    <small>Berita Acara</small>
+                    <strong><?= $jmlBA > 0 ? 'Sudah dibuat (' . $jmlBA . ')' : 'Belum dibuat' ?></strong>
+                </span>
+            </div>
+        </div>
+    <?php endif; ?>
+
+    <?php if (session()->get('peran') === 'kepala_dinas' && $berjalan && $berjalan['kegiatan'] === 'Validasi' && $anggota && $p['status'] === 'proses'): ?>
+        <div style="background:#fff;border:1px solid #e6dccd;border-radius:12px;padding:18px;margin-bottom:18px;">
+            <h3 style="margin:0 0 6px;font-size:16px;">Validasi Berkas</h3>
+            <p style="margin:0 0 12px;color:#7a6f62;font-size:13px;">
+                Periksa berkas, surat tugas, dan berita acara. Pilih <b>Sesuai</b> bila sudah benar,
+                atau <b>Kembalikan</b> bila perlu diperbaiki (catatan koreksi wajib diisi).
+            </p>
+
+            <form method="post" action="<?= base_url('index.php/berkas/' . $p['id'] . '/validasi') ?>">
+                <?= csrf_field() ?>
+                <input type="hidden" name="langkah_id" value="<?= (int) $berjalan['id'] ?>">
+
+                <label style="display:block;font-size:13px;margin-bottom:6px;">Catatan / koreksi Kepala Dinas</label>
+                <textarea name="catatan" rows="3" style="width:100%;padding:10px;border:1px solid #e0d5c4;border-radius:8px;font-family:inherit;"></textarea>
+
+                <div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap;">
+                    <button type="submit" name="hasil" value="sesuai"
+                            style="background:#7fa88a;color:#fff;border:0;border-radius:8px;padding:10px 16px;cursor:pointer;">
+                        Sesuai, tandai selesai
+                    </button>
+                    <button type="submit" name="hasil" value="kembali"
+                            style="background:#fff;color:#a4543f;border:1px solid #a4543f;border-radius:8px;padding:10px 16px;cursor:pointer;">
+                        Tidak sesuai, kembalikan
+                    </button>
+                </div>
+            </form>
+        </div>
+    <?php endif; ?>
+    
     <?php if ($berjalan && $p['status'] === 'proses' && $anggota): ?>
         <div class="panel" style="margin-top:24px;">
             <h3>Tindakan</h3>
@@ -91,7 +247,13 @@
                         <textarea name="catatan" id="catatan" rows="3"></textarea>
                     </div>
 
-                    <button class="btn" type="submit" onclick="return confirm('Tandai bagian Anda selesai?');">Bagian Saya Selesai</button>
+                    <?php if (! empty($syaratBagian)): ?>
+                        <p style="color:#a8785a;margin:0 0 10px;font-size:13px;"><?= esc($syaratBagian) ?></p>
+                    <?php endif; ?>
+
+                    <button class="btn" type="submit"
+                            <?= ! empty($syaratBagian) ? 'disabled style="opacity:.5;cursor:not-allowed;"' : '' ?>
+                            onclick="return confirm('Tandai bagian Anda selesai?');">Bagian Saya Selesai</button>
                 </form>
             <?php else: ?>
                 <p>Bagian Anda sudah selesai.</p>

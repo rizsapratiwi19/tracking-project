@@ -43,6 +43,49 @@ class Berkas extends BaseController
     }
 
     /**
+     * Syarat dokumen sebelum bagian boleh diselesaikan.
+     * Hanya berlaku bila jenis izin berkas ini sudah punya format berita acara.
+     * Back Office dan Tim Teknis: berkas harus sudah punya surat tugas dan berita acara.
+     */
+    private function syaratDokumen(array $p): ?string
+    {
+        $peran = (string) session()->get('peran');
+
+        if (! in_array($peran, ['back_office', 'tim_teknis'], true)) {
+            return null;
+        }
+
+        $db = \Config\Database::connect();
+
+        $adaFormat = $db->table('format_ba')
+            ->where('jenis_izin_id', $p['jenis_izin_id'])
+            ->where('isi IS NOT NULL', null, false)
+            ->where('isi !=', '')
+            ->countAllResults() > 0;
+
+        if (! $adaFormat) {
+            return null;
+        }
+
+        $kurang = [];
+
+        if ($db->table('surat_tugas')->where('permohonan_id', $p['id'])->countAllResults() === 0) {
+            $kurang[] = 'surat tugas';
+        }
+
+        if ($db->table('berita_acara')->where('permohonan_id', $p['id'])->countAllResults() === 0) {
+            $kurang[] = 'berita acara';
+        }
+
+        if ($kurang) {
+            return 'Berkas ini belum punya ' . implode(' dan ', $kurang)
+                . '. Buat dulu sebelum menandai bagian Anda selesai.';
+        }
+
+        return null;
+    }
+
+    /**
      * Memeriksa apakah pengguna ini boleh meneruskan atau menyelesaikan berkas.
      * Mengembalikan [langkahBerjalan, pesanError].
      */
@@ -248,6 +291,7 @@ class Berkas extends BaseController
             'bisaKelola'      => $bisaKelola,
             'bisaBatal'       => $bisaKelola && $p['status'] === 'proses',
             'bisaAlihkan'     => $bisaAlihkan,
+            'syaratBagian'    => $this->syaratDokumen($p),
         ]);
     }
 
@@ -303,6 +347,12 @@ class Berkas extends BaseController
 
         if ($penugasan['status'] === 'selesai') {
             return $balik->with('error', 'Bagian Anda sudah selesai.');
+        }
+
+        $kurang = $this->syaratDokumen($p);
+
+        if ($kurang) {
+            return $balik->with('error', $kurang);
         }
 
         $model->update($penugasan['id'], [
@@ -488,5 +538,116 @@ class Berkas extends BaseController
         }
 
         return $balik->with('sukses', 'Berkas ditandai selesai.');
+    }
+
+    
+    public function validasi($id)
+    {
+        $p     = $this->ambil((int) $id);
+        $balik = redirect()->to('/berkas/' . $p['id']);
+        $saya  = (int) session()->get('user_id');
+
+        if (session()->get('peran') !== 'kepala_dinas') {
+            return $balik->with('error', 'Validasi hanya dapat dilakukan oleh Kepala Dinas.');
+        }
+
+        $berjalan = (new LangkahModel())
+            ->where('permohonan_id', $p['id'])
+            ->where('status', 'berjalan')
+            ->first();
+
+        if ($p['status'] !== 'proses' || ! $berjalan) {
+            return $balik->with('error', 'Berkas ini tidak sedang menunggu validasi.');
+        }
+
+        if ($berjalan['kegiatan'] !== 'Validasi') {
+            return $balik->with('error', 'Berkas ini belum berada di tahap Validasi.');
+        }
+
+        if ((int) $this->request->getPost('langkah_id') !== (int) $berjalan['id']) {
+            return $balik->with('error', 'Langkah berkas sudah berubah. Silakan periksa kembali.');
+        }
+
+        $modelTugas = new PenugasanModel();
+        $penugasan  = $modelTugas
+            ->where('langkah_id', $berjalan['id'])
+            ->where('pengguna_id', $saya)
+            ->first();
+
+        if (! $penugasan) {
+            return $balik->with('error', 'Anda tidak ditugaskan pada langkah ini.');
+        }
+
+        if ($penugasan['status'] === 'selesai') {
+            return $balik->with('error', 'Bagian Anda sudah selesai.');
+        }
+
+        $hasil   = (string) $this->request->getPost('hasil');
+        $catatan = trim((string) $this->request->getPost('catatan'));
+
+        if (! in_array($hasil, ['sesuai', 'kembali'], true)) {
+            return $balik->with('error', 'Pilihan tidak dikenali.');
+        }
+
+        $penerimaKembali = [];
+        $kegiatanKembali = '';
+
+        if ($hasil === 'kembali') {
+            if (mb_strlen($catatan) < 5) {
+                return $balik->with('error', 'Tulis catatan koreksi (minimal 5 karakter) sebelum mengembalikan berkas.');
+            }
+
+            $sebelum = (new LangkahModel())
+                ->where('permohonan_id', $p['id'])
+                ->where('urutan', (int) $berjalan['urutan'] - 1)
+                ->first();
+
+            if (! $sebelum) {
+                return $balik->with('error', 'Tidak ada langkah sebelumnya untuk tujuan pengembalian.');
+            }
+
+            $ids             = array_map('intval', array_column($this->penugasanLangkah((int) $sebelum['id']), 'pengguna_id'));
+            $penerimaKembali = Alur::validasiPenerima($ids);
+            $kegiatanKembali = (string) $sebelum['kegiatan'];
+
+            if (empty($penerimaKembali)) {
+                return $balik->with('error', 'Penerima langkah sebelumnya tidak ditemukan.');
+            }
+        }
+
+        $db = \Config\Database::connect();
+        $db->transStart();
+
+        $modelTugas->update($penugasan['id'], [
+            'status'       => 'selesai',
+            'catatan'      => $hasil === 'kembali'
+                ? 'Dikembalikan: ' . $catatan
+                : ($catatan !== '' ? $catatan : null),
+            'selesai_pada' => date('Y-m-d H:i:s'),
+        ]);
+
+        (new LangkahModel())->update($berjalan['id'], [
+            'status'       => 'selesai',
+            'selesai_pada' => date('Y-m-d H:i:s'),
+        ]);
+
+        if ($hasil === 'sesuai') {
+            (new PermohonanModel())->update($p['id'], ['status' => 'selesai']);
+        } else {
+            Alur::bukaLangkah($p['id'], (int) $berjalan['urutan'] + 1, $kegiatanKembali, $penerimaKembali, $saya);
+        }
+
+        $db->transComplete();
+
+        if (! $db->transStatus()) {
+            return $balik->with('error', 'Gagal menyimpan, silakan coba lagi.');
+        }
+
+        return $balik->with(
+            'sukses',
+            $hasil === 'sesuai'
+                ? 'Berkas dinyatakan sesuai dan ditandai selesai.'
+                : 'Berkas dikembalikan ke langkah "' . $kegiatanKembali . '".'
+        );
     }
 }

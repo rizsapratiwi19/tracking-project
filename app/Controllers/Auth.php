@@ -9,7 +9,7 @@ class Auth extends BaseController
     // Peran yang tampil di halaman login (admin sengaja tidak ditampilkan)
     private array $daftarPeran = [
         'front_office' => 'Front Office',
-        'verifikator'  => 'Verifikator dan Validator',
+        'verifikator'  => 'Verifikator',
         'back_office'  => 'Back Office',
         'tim_teknis'   => 'Tim Teknis',
         'cetak_izin'   => 'Cetak Izin',

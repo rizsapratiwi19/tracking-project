@@ -27,6 +27,7 @@ $routes->group('', ['filter' => 'auth'], function ($routes) {
     $routes->post('berkas/(:num)/bagian', 'Berkas::selesaiBagian/$1');
     $routes->post('berkas/(:num)/teruskan', 'Berkas::teruskan/$1');
     $routes->post('berkas/(:num)/selesai', 'Berkas::selesaiBerkas/$1');
+    $routes->post('berkas/(:num)/validasi', 'Berkas::validasi/$1');
     $routes->get('berkas/(:num)/cetak', 'Berkas::cetak/$1');
     $routes->get('berkas-perizinan', 'Dashboard::berkasPerizinan');
     $routes->post('berkas/(:num)/alihkan', 'Berkas::alihkan/$1');
@@ -82,4 +83,46 @@ $routes->group('admin', ['filter' => 'auth:admin,front_office', 'namespace' => '
     $routes->get('format-register/kolom/ubah/(:num)', 'FormatRegister::kolomUbah/$1');
     $routes->post('format-register/kolom/perbarui/(:num)', 'FormatRegister::kolomPerbarui/$1');
     $routes->post('format-register/kolom/status/(:num)', 'FormatRegister::kolomStatus/$1');
+});
+
+$routes->group('admin', ['filter' => 'auth:admin,back_office', 'namespace' => 'App\Controllers\Admin'], static function ($routes) {
+    $routes->get('anggota-tim', 'AnggotaTim::index');
+    $routes->get('anggota-tim/tambah', 'AnggotaTim::tambah');
+    $routes->post('anggota-tim/simpan', 'AnggotaTim::simpan');
+    $routes->get('anggota-tim/ubah/(:num)', 'AnggotaTim::ubah/$1');
+    $routes->post('anggota-tim/perbarui/(:num)', 'AnggotaTim::perbarui/$1');
+    $routes->post('anggota-tim/status/(:num)', 'AnggotaTim::status/$1');
+    $routes->post('anggota-tim/hapus/(:num)', 'AnggotaTim::hapus/$1');
+    $routes->get('format-ba', 'FormatBa::index');
+    $routes->get('format-ba/(:num)', 'FormatBa::ubah/$1');
+    $routes->post('format-ba/(:num)/simpan', 'FormatBa::simpan/$1');
+    $routes->post('format-ba/(:num)/salin', 'FormatBa::salin/$1');
+    $routes->post('format-ba/(:num)/hapus', 'FormatBa::hapus/$1');
+});
+
+// Back Office (dan Admin): buat/ubah/hapus surat tugas, buat/hapus berita acara
+$routes->group('', ['filter' => 'auth:admin,back_office'], static function ($routes) {
+    $routes->get('berkas/(:num)/surat-tugas/baru', 'SuratTugas::baru/$1');
+    $routes->post('berkas/(:num)/surat-tugas/simpan', 'SuratTugas::simpan/$1');
+    $routes->get('surat-tugas/(:num)/ubah', 'SuratTugas::ubah/$1');
+    $routes->post('surat-tugas/(:num)/perbarui', 'SuratTugas::perbarui/$1');
+    $routes->post('surat-tugas/(:num)/hapus', 'SuratTugas::hapus/$1');
+    $routes->get('berkas/(:num)/berita-acara/baru', 'BeritaAcara::baru/$1');
+    $routes->post('berkas/(:num)/berita-acara/simpan', 'BeritaAcara::simpan/$1');
+    $routes->post('berita-acara/(:num)/hapus', 'BeritaAcara::hapus/$1');
+});
+
+// Ketiga peran: lihat/cetak/unduh, dan ubah berita acara (isinya dibatasi per peran di controller)
+$routes->group('', ['filter' => 'auth:admin,back_office,tim_teknis'], static function ($routes) {
+    $routes->get('surat-tugas/(:num)/cetak', 'SuratTugas::cetak/$1');
+    $routes->get('surat-tugas/(:num)/unduh', 'SuratTugas::unduh/$1');
+    $routes->get('berita-acara/(:num)/ubah', 'BeritaAcara::ubah/$1');
+    $routes->post('berita-acara/(:num)/perbarui', 'BeritaAcara::perbarui/$1');
+    $routes->get('berita-acara/(:num)/cetak', 'BeritaAcara::cetak/$1');
+    $routes->get('berita-acara/(:num)/unduh', 'BeritaAcara::unduh/$1');
+});
+
+$routes->group('arsip', ['filter' => 'auth:admin,front_office,verifikator,back_office,tim_teknis,cetak_izin,kepala_dinas'], function ($routes) {
+    $routes->get('/', 'Arsip::index');
+    $routes->post('(:num)/nomor', 'Arsip::nomor/$1');
 });

@@ -27,6 +27,7 @@ $aktif = static fn (bool $kondisi): string => $kondisi ? 'aktif' : '';
 
             <?php if ($peranSaya === 'verifikator'): ?>
                 <a class="<?= $aktif($uri === 'tugas' && $kegiatanGet === 'Verifikasi') ?>" href="<?= site_url('tugas') . '?kegiatan=Verifikasi' ?>">Verifikasi Berkas</a>
+            <?php elseif ($peranSaya === 'kepala_dinas'): ?>
                 <a class="<?= $aktif($uri === 'tugas' && $kegiatanGet === 'Validasi') ?>" href="<?= site_url('tugas') . '?kegiatan=Validasi' ?>">Validasi Berkas</a>
             <?php elseif ($peranSaya !== 'admin'): ?>
                 <a class="<?= $aktif($awal('tugas')) ?>" href="<?= site_url('tugas') ?>">Tugas Saya</a>
@@ -40,12 +41,19 @@ $aktif = static fn (bool $kondisi): string => $kondisi ? 'aktif' : '';
                 <a class="<?= $aktif($awal('admin/format-register')) ?>" href="<?= site_url('admin/format-register') ?>">Format Register</a>
             <?php endif; ?>
 
+            <?php if ($peranSaya === 'back_office'): ?>
+                <div class="grup">Surat</div>
+                <a class="<?= $aktif($awal('admin/anggota-tim')) ?>" href="<?= site_url('admin/anggota-tim') ?>">Anggota Tim Surat Tugas</a>
+                <a class="<?= $aktif($awal('admin/format-ba')) ?>" href="<?= site_url('admin/format-ba') ?>">Format Berita Acara</a>
+            <?php endif; ?>
             <?php if ($peranSaya === 'admin'): ?>
                 <div class="grup">Master Data</div>
                 <a class="<?= $aktif($awal('admin/jenis-izin')) ?>" href="<?= site_url('admin/jenis-izin') ?>">Jenis Izin</a>
                 <a class="<?= $aktif($awal('admin/pengguna')) ?>" href="<?= site_url('admin/pengguna') ?>">Pengguna</a>
                 <a class="<?= $aktif($awal('admin/format-register')) ?>" href="<?= site_url('admin/format-register') ?>">Format Register</a>
                 <a class="<?= $aktif($awal('admin/kegiatan')) ?>" href="<?= site_url('admin/kegiatan') ?>">Kegiatan</a>
+                <a class="<?= $aktif($awal('admin/anggota-tim')) ?>" href="<?= site_url('admin/anggota-tim') ?>">Anggota Tim Surat Tugas</a>
+                <a class="<?= $aktif($awal('admin/format-ba')) ?>" href="<?= site_url('admin/format-ba') ?>">Format Berita Acara</a>
                 <?php $jmlMenunggu = (int) \Config\Database::connect()->table('pengguna')->where('status_akun', 'menunggu')->countAllResults(); ?>
                 <a href="<?= site_url('persetujuan-akun') ?>" class="<?= $awal('persetujuan-akun') ? 'aktif' : '' ?>">Persetujuan Akun<?php if ($jmlMenunggu > 0): ?> <span class="badge-menu"><?= $jmlMenunggu ?></span><?php endif; ?></a>
             <?php endif; ?>

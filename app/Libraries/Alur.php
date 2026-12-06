@@ -9,7 +9,7 @@ class Alur
 {
     public const PERAN = [
         'front_office' => 'Front Office',
-        'verifikator'  => 'Verifikator dan Validator',
+        'verifikator'  => 'Verifikator',
         'back_office'  => 'Back Office',
         'cetak_izin'   => 'Cetak Izin',
         'kepala_dinas' => 'Kepala Dinas',
@@ -120,7 +120,9 @@ class Alur
     }
 
     /**
-     * Berkas yang dikirim ke Verifikator harus bertujuan "Verifikasi" atau "Validasi".
+     * Aturan tujuan berkas:
+     * - ke Verifikator hanya untuk kegiatan "Verifikasi";
+     * - kegiatan "Validasi" hanya dikerjakan Kepala Dinas.
      * Mengembalikan pesan kesalahan, atau null jika sudah benar.
      */
     public static function cekTujuan(string $kegiatan, array $penerima): ?string
@@ -129,14 +131,21 @@ class Alur
             return null;
         }
 
-        $adaVerifikator = \Config\Database::connect()
+        $baris = \Config\Database::connect()
             ->table('pengguna')
+            ->select('peran')
             ->whereIn('id', array_map('intval', $penerima))
-            ->where('peran', 'verifikator')
-            ->countAllResults() > 0;
+            ->get()
+            ->getResultArray();
 
-        if ($adaVerifikator && ! in_array($kegiatan, ['Verifikasi', 'Validasi'], true)) {
-            return 'Berkas yang dikirim ke Verifikator harus bertujuan "Verifikasi" atau "Validasi".';
+        $peranPenerima = array_column($baris, 'peran');
+
+        if (in_array('verifikator', $peranPenerima, true) && $kegiatan !== 'Verifikasi') {
+            return 'Berkas yang dikirim ke Verifikator harus bertujuan "Verifikasi".';
+        }
+
+        if ($kegiatan === 'Validasi' && array_diff($peranPenerima, ['kepala_dinas'])) {
+            return 'Kegiatan "Validasi" dikerjakan oleh Kepala Dinas. Pilih Kepala Dinas sebagai penerima.';
         }
 
         return null;

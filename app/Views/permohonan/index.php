@@ -53,6 +53,7 @@
 
         <p>
             <a class="btn" href="<?= site_url('permohonan/tambah') . '?jenis=' . $jenis['id'] . '&proses=' . $proses ?>">+ Register Berkas Baru</a>
+            <a class="btn" href="<?= site_url('arsip') ?>">Arsip Berkas Selesai</a>
         </p>
 
         <div class="tabel-geser">

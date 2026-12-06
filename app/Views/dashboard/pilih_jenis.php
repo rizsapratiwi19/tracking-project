@@ -3,6 +3,7 @@
 <?= $this->section('content') ?>
     <div class="judul-baris">
         <h2><?= esc($judul) ?></h2>
+        <a class="btn" href="<?= site_url('arsip') ?>">Arsip Berkas Selesai</a>
     </div>
     <p class="subjudul">Pilih jenis izin untuk melihat rekap berkasnya. Angka di kartu adalah berkas masuk bulan <?= esc($periode) ?>.</p>
 
